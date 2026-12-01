@@ -238,8 +238,8 @@ importers:
         specifier: ^10.0.7
         version: 10.0.7
       cronstrue:
-        specifier: ^3.46.0
-        version: 3.46.0
+        specifier: ^3.51.0
+        version: 3.51.0
       eslint:
         specifier: ^10.16.0
         version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -409,8 +409,8 @@ importers:
   packages/webview:
     dependencies:
       cronstrue:
-        specifier: ^3.46.0
-        version: 3.46.0
+        specifier: ^3.51.0
+        version: 3.51.0
       inversify:
         specifier: ^7.11.0
         version: 7.11.0(reflect-metadata@0.2.2)
@@ -2266,8 +2266,8 @@ packages:
     resolution: {integrity: sha512-XGpFGbMLHwSt74YLTKho7Ib242qi6O8MSX+sRokV4oz7iKXvQWGYZthjIhjRGMxjzVkAubBO512dKGYcefmX3Q==}
     engines: {node: '>=6.4.0'}
 
-  cronstrue@3.46.0:
-    resolution: {integrity: sha512-ipaGUyFc2EZcgiY0Yuxr+u+pTWn8Xfe6jjAF8huJXqADYJqBdJ1BMeM6a5DyQLCsVjMj4yMvt2T/dd0cNQpgsw==}
+  cronstrue@3.51.0:
+    resolution: {integrity: sha512-yWLe6YxfbDx/5OSzpocD6SyZD1nVo0aO22hUizh7eQX5xO1iDu7qY6w8+2gevRmIu1pElKbIiXrGbeoLEbKmmw==}
     hasBin: true
 
   cross-spawn@7.0.6:
@@ -5880,7 +5880,7 @@ snapshots:
     dependencies:
       browserslist: 4.29.3
 
-  cronstrue@3.46.0: {}
+  cronstrue@3.51.0: {}
 
   cross-spawn@7.0.6:
     dependencies:
