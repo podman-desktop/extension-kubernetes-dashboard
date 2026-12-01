@@ -97,12 +97,14 @@ function debounce(func: (event: Event) => void, delay: number): (event: Event) =
         </Dropdown>
       </div>
       <div>
-        <Checkbox class="pt-2" name="timestamps" title="Show timestamps" bind:checked={selectedTimestamps}
-          >Show timestamps</Checkbox>
+        <Checkbox class="pt-2" name="timestamps" title="Show timestamps" bind:checked={selectedTimestamps}>
+          Show timestamps
+        </Checkbox>
       </div>
       <div>
-        <Checkbox class="pt-2" name="previous" title="Previous logs" bind:checked={selectedPrevious}
-          >Previous logs</Checkbox>
+        <Checkbox class="pt-2" name="previous" title="Previous logs" bind:checked={selectedPrevious}>
+          Previous logs
+        </Checkbox>
       </div>
       {#if isRunning}
         <div>

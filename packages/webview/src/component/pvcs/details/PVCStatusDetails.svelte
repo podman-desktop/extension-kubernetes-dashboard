@@ -54,9 +54,10 @@ let { status }: Props = $props();
           {#each status.conditions as condition, index (index)}
             <tr>
               <Cell>Type: {condition.type}</Cell>
-              <Cell
-                >Status: {condition.status}, LastProbeTime: {condition.lastProbeTime ?? 'N/A'}, LastTransitionTime: {condition.lastTransitionTime ??
-                  'N/A'}</Cell>
+              <Cell>
+                Status: {condition.status}, LastProbeTime: {condition.lastProbeTime ?? 'N/A'}, LastTransitionTime: {condition.lastTransitionTime ??
+                  'N/A'}
+              </Cell>
             </tr>
           {/each}
         </tbody>

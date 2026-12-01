@@ -102,8 +102,8 @@ let { volume }: Props = $props();
 {#if volume.emptyDir}
   <tr>
     <Cell>Empty Directory</Cell>
-    <Cell
-      >Medium: {volume.emptyDir.medium ?? 'Default'}
+    <Cell>
+      Medium: {volume.emptyDir.medium ?? 'Default'}
       {#if volume.emptyDir.sizeLimit}
         • Size Limit: {volume.emptyDir.sizeLimit}
       {/if}
