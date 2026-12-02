@@ -31,8 +31,9 @@ async function setCurrentContext(context: string): Promise<void> {
       Available contexts:
       {#if availableContexts}
         {#each availableContexts as context, index (index)}
-          <Link on:click={setCurrentContext.bind(undefined, context)}>{context}</Link
-          >{#if index < availableContexts.length - 1},
+          <Link on:click={setCurrentContext.bind(undefined, context)}>
+            {context}
+          </Link>{#if index < availableContexts.length - 1},
           {/if}
         {/each}
       {/if}

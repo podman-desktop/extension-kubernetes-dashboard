@@ -176,8 +176,9 @@ function goBack(): void {
     <div class="p-5 min-w-full h-full">
       <div class="bg-(--pd-content-card-bg) p-6 space-y-2 lg:p-8 rounded-lg">
         <div class="space-y-6">
-          <label for="kubeContexts" class="block mb-2 text-base font-bold text-(--pd-content-card-header-text)"
-            >Context</label>
+          <label for="kubeContexts" class="block mb-2 text-base font-bold text-(--pd-content-card-header-text)">
+            Context
+          </label>
 
           <div class="flex flex-col">
             <div
@@ -195,8 +196,9 @@ function goBack(): void {
             </div>
           </div>
 
-          <label for="containerFilePath" class="block mb-2 text-base font-bold text-(--pd-content-card-header-text)"
-            >YAML file</label>
+          <label for="containerFilePath" class="block mb-2 text-base font-bold text-(--pd-content-card-header-text)">
+            YAML file
+          </label>
 
           <div class="flex flex-col">
             {#snippet file()}
@@ -287,8 +289,9 @@ function goBack(): void {
           {/if}
 
           <div class="flex flex-row gap-4">
-            <Button class="grow" onclick={goBack} type={!runFinished || runError ? 'secondary' : 'primary'}
-              >{runFinished ? 'Done' : 'Cancel'}</Button>
+            <Button class="grow" onclick={goBack} type={!runFinished || runError ? 'secondary' : 'primary'}>
+              {runFinished ? 'Done' : 'Cancel'}
+            </Button>
             {#if !runFinished || runError}
               <Button
                 type="primary"
