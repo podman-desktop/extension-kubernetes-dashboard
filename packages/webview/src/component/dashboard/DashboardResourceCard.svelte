@@ -102,10 +102,11 @@ async function openLink(): Promise<void> {
   <div class="text-start flex">
     <span class="text-(--pd-invert-content-card-text) font-semibold grow">{type}</span>
     {#if !permitted}
-      <span class="ml-1"
-        ><Tooltip bottom={true} class="" tip={`${type} are not accessible`}
-          ><div><Fa size="1x" icon={faQuestionCircle} /></div></Tooltip
-        ></span>
+      <span class="ml-1">
+        <Tooltip bottom={true} class="" tip={`${type} are not accessible`}>
+          <div><Fa size="1x" icon={faQuestionCircle} /></div>
+        </Tooltip>
+      </span>
     {/if}
   </div>
   <div class="grid {activeCount !== undefined ? 'grid-cols-3' : 'grid-cols-2'} gap-4 w-full grow items-end">

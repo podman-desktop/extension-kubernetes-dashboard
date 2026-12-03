@@ -104,7 +104,8 @@ if (artifact.annotations) {
         {key}: {value}
         <br />
       {/each}
-    </Cell></tr>
+    </Cell>
+  </tr>
 {/if}
 
 {#if internalAnnotations.length > 0}

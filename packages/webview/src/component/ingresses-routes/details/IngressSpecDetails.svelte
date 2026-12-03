@@ -29,8 +29,8 @@ async function openExternal(link: string): Promise<boolean> {
   {#if spec.defaultBackend.service}
     <tr>
       <Cell>Default Backend Service</Cell>
-      <Cell
-        >{spec.defaultBackend.service?.name}
+      <Cell>
+        {spec.defaultBackend.service?.name}
         {#if spec.defaultBackend.service?.port?.number}
           :{spec.defaultBackend.service?.port?.number}
         {/if}

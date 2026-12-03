@@ -80,7 +80,9 @@ async function applyToCluster(): Promise<void> {
       aria-label="Patch resource"
       on:click={applyToCluster}
       disabled={!changesDetected}
-      inProgress={inProgress}>Patch resource</Button>
+      inProgress={inProgress}>
+      Patch resource
+    </Button>
   </Tooltip>
   <Tooltip topLeft tip="Revert the changes to the original content">
     <Button
@@ -88,7 +90,9 @@ async function applyToCluster(): Promise<void> {
       aria-label="Revert changes"
       class="mr-2 opacity-100"
       on:click={revertChanges}
-      disabled={!changesDetected}>Revert changes</Button>
+      disabled={!changesDetected}>
+      Revert changes
+    </Button>
   </Tooltip>
 </div>
 
