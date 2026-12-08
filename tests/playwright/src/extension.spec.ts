@@ -22,7 +22,6 @@ import {
   test,
   RunnerOptions,
   PreferencesPage,
-  StatusBar,
   KubernetesResourceState,
 } from '@podman-desktop/tests-playwright';
 import { KubernetesDashboardDetailsPage } from './model/pages/kd-details-page';
@@ -32,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
 import { KubernetesBar } from './model/pages/navigation';
 import { KubernetesResources } from './model/core/types';
-import { createKubernetesResource } from '/@/utility/kubernetes';
+import { createKubernetesResource, expectKubernetesContext } from '/@/utility/kubernetes';
 import { anonymousUserTests } from './anonymous-user';
 import { podLogsTests } from './pod-logs';
 import { dashboardApiTests } from './dashboard-api';
@@ -142,8 +141,7 @@ test.describe(`Configure kubeconfig file`, { tag: ['@integration', '@anonymous']
 
     await preferencesPage.selectKubeFile(kubeConfigPathDst);
 
-    const statusbar = new StatusBar(page);
-    await statusbar.validateKubernetesContext('envtest');
+    await expectKubernetesContext(page, 'envtest');
   });
 });
 

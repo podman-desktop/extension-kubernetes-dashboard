@@ -18,7 +18,17 @@
 
 import { execSync } from 'node:child_process';
 
-import test from '@playwright/test';
+import test, { expect, type Page } from '@playwright/test';
+
+export async function expectKubernetesContext(page: Page, context: string): Promise<void> {
+  // The status bar icon retains the tooltip text on both stable and prerelease builds.
+  const contextButton = page
+    .getByRole('contentinfo', { name: 'Status Bar' })
+    .getByRole('button')
+    .filter({ has: page.locator('[data-task-button="Current Kubernetes context" i]') });
+  await expect(contextButton).toBeVisible();
+  await expect(contextButton).toHaveText(context);
+}
 
 export async function createKubernetesResource(resourceYamlPath: string): Promise<void> {
   return test.step(`Create kubernetes resources from yaml`, async () => {
