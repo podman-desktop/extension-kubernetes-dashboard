@@ -22,9 +22,10 @@ import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect as playExpect, PreferencesPage, StatusBar, test } from '@podman-desktop/tests-playwright';
+import { expect as playExpect, PreferencesPage, test } from '@podman-desktop/tests-playwright';
 
 import { DashboardApiClient } from './utility/dashboard-api-client';
+import { expectKubernetesContext } from './utility/kubernetes';
 
 const KUBECTL_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
 const kubeconfig = fileURLToPath(new URL('../../resources/envtest-kubeconfig', import.meta.url));
@@ -67,7 +68,7 @@ export function dashboardApiDeleteResourceTests(): void {
       await settingsBar.expandPreferencesTab();
       const preferencesPage = await settingsBar.openTabPage(PreferencesPage);
       await preferencesPage.selectKubeFile(dashboardKubeconfig);
-      await new StatusBar(page).validateKubernetesContext('envtest');
+      await expectKubernetesContext(page, 'envtest');
 
       client = await DashboardApiClient.create();
       await playExpect(async () => {
