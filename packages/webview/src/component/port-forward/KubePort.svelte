@@ -121,6 +121,6 @@ async function removePortForward(): Promise<void> {
     </Tooltip>
   {/if}
   {#if error}
-    <ErrorMessage error={error} />
+    <ErrorMessage error={error} aria-label="Error Message Content" />
   {/if}
 </span>
