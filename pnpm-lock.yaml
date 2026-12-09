@@ -449,8 +449,8 @@ importers:
         specifier: workspace:*
         version: link:../api
       '@podman-desktop/ui-svelte':
-        specifier: 1.30.7
-        version: 1.30.7(svelte-fa@4.0.4(svelte@5.60.2(@typescript-eslint/types@8.72.1)))(svelte@5.60.2(@typescript-eslint/types@8.72.1))
+        specifier: 1.31.0
+        version: 1.31.0(svelte-fa@4.0.4(svelte@5.60.2(@typescript-eslint/types@8.72.1)))(svelte@5.60.2(@typescript-eslint/types@8.72.1))
       '@podman-desktop/webview-api':
         specifier: 1.31.0
         version: 1.31.0
@@ -1115,8 +1115,8 @@ packages:
   '@podman-desktop/tests-playwright@1.31.0':
     resolution: {integrity: sha512-HdIN0PBtWXZ1lrLWf6fhNrxbfEUk2FHfLTmFo+bKpkJQJzhKp/PDRCs1ANb5d4Ipho2hERaXwRVYsjF1Ozrj7w==}
 
-  '@podman-desktop/ui-svelte@1.30.7':
-    resolution: {integrity: sha512-TjL6PtXUoqFbWuzr31LGxwkuR1xyUIx89EyO+K5D3tD2PNpSb3mNZ1HaWtnnkOQaua0ZhI8KXxrUwtMNxP1LIQ==}
+  '@podman-desktop/ui-svelte@1.31.0':
+    resolution: {integrity: sha512-+au2SWNBIvzfubSLsC+gFyt0QdR492Vqv16chspVuNFcsqHVe2BG/EJywatXJYDlQ4g3mF8xsWxHvyEd2cW6mA==}
     peerDependencies:
       svelte: ^4.0.0 || ^5.0.0
       svelte-fa: ^4.0.0
@@ -4833,7 +4833,7 @@ snapshots:
 
   '@podman-desktop/tests-playwright@1.31.0': {}
 
-  '@podman-desktop/ui-svelte@1.30.7(svelte-fa@4.0.4(svelte@5.60.2(@typescript-eslint/types@8.72.1)))(svelte@5.60.2(@typescript-eslint/types@8.72.1))':
+  '@podman-desktop/ui-svelte@1.31.0(svelte-fa@4.0.4(svelte@5.60.2(@typescript-eslint/types@8.72.1)))(svelte@5.60.2(@typescript-eslint/types@8.72.1))':
     dependencies:
       '@floating-ui/dom': 1.8.0
       '@fortawesome/fontawesome-free': 7.3.1
