@@ -500,8 +500,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       humanize-duration:
-        specifier: ^3.36.0
-        version: 3.36.0
+        specifier: ^3.36.1
+        version: 3.36.1
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1
@@ -2825,8 +2825,8 @@ packages:
     resolution: {integrity: sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==}
     engines: {node: ^22.13.0 || >=24.0.0}
 
-  humanize-duration@3.36.0:
-    resolution: {integrity: sha512-z7zl0LBFbuQSxTdVRkim+11eIpwnaw6neLQWLuCxBA5D+nzY+hQQH8/zEfMXe8lTaTP5vrV0iGPsUr9LhZ+xOw==}
+  humanize-duration@3.36.1:
+    resolution: {integrity: sha512-bbbopuTnTvONUt3jFcYkxOnMmQL3XlYpi1zCE9h3GgjrwvoYZ3FGE5T0BTmp+QPNvfVOg/rmRfU+oTNr2eQfhQ==}
 
   hyperdyperid@1.2.0:
     resolution: {integrity: sha512-Y93lCzHYgGWdrJ66yIktxiaGULYc6oGiABxhcO5AufBeOyoIdZF7bIfLaOrbM0iGIOXQQgxxRrFEnb+Y6w1n4A==}
@@ -4879,7 +4879,7 @@ snapshots:
       '@fortawesome/free-brands-svg-icons': 7.3.1
       '@fortawesome/free-regular-svg-icons': 7.3.1
       '@fortawesome/free-solid-svg-icons': 7.3.1
-      humanize-duration: 3.36.0
+      humanize-duration: 3.36.1
       moment: 2.31.0
       svelte: 5.60.2(@typescript-eslint/types@8.72.1)
       svelte-fa: 4.0.4(svelte@5.60.2(@typescript-eslint/types@8.72.1))
@@ -6548,7 +6548,7 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
-  humanize-duration@3.36.0: {}
+  humanize-duration@3.36.1: {}
 
   hyperdyperid@1.2.0: {}
 
