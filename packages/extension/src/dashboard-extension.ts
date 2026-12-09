@@ -59,6 +59,7 @@ import type {
   ConnectOptions,
   ContextsHealthsInfo,
   ContextsPermissionsInfo,
+  CreatedResource,
   KubernetesDashboardExtensionApi,
   KubernetesDashboardSubscriber,
   ResourcesCountInfo,
@@ -149,6 +150,11 @@ export class DashboardExtension {
     });
 
     return {
+      createResources: (
+        contextName: string,
+        namespace: string | undefined,
+        yamlDocuments: string,
+      ): Promise<CreatedResource[]> => this.#contextsManager.createResources(contextName, namespace, yamlDocuments),
       patchResources: (yamlDocuments: string, options?) => {
         return this.#contextsManager.patchResources(yamlDocuments, options);
       },

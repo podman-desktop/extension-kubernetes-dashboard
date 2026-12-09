@@ -2950,6 +2950,31 @@ describe('lazy informer lifecycle', () => {
   });
 });
 
+test('createResources returns the creation failure without notifying the Dashboard', async () => {
+  const manager = new TestContextsManager();
+  vi.spyOn(manager, 'startMonitoring').mockResolvedValue(undefined);
+  const kubeConfig = new KubeConfig();
+  kubeConfig.loadFromOptions(kcWithContext1asDefault);
+  const createDocument = vi.fn().mockRejectedValue(new ApiException(409, 'AlreadyExists', {}, {}));
+  vi.spyOn(KubeConfig.prototype, 'makeApiClient').mockReturnValue({
+    findResource: vi.fn().mockResolvedValue({ name: 'configmaps', namespaced: true }),
+    collectionPath: vi.fn().mockReturnValue('/api/v1/namespaces/ns1/configmaps'),
+    createDocument,
+  } as unknown as KubernetesObjectApi);
+  await manager.update(kubeConfig);
+
+  await expect(
+    manager.createResources('context1', 'ns1', 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: existing}'),
+  ).rejects.toMatchObject({
+    name: 'CreateResourcesError',
+    statusCode: 409,
+    failedResource: { apiVersion: 'v1', kind: 'ConfigMap', name: 'existing', namespace: 'ns1' },
+    createdResources: [],
+  });
+  expect(createDocument).toHaveBeenCalledOnce();
+  expect(window.showNotification).not.toHaveBeenCalled();
+});
+
 describe('getApiResources', () => {
   let manager: TestContextsManager;
 

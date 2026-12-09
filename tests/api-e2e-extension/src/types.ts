@@ -37,6 +37,12 @@ export interface PatchResourcesRequest {
   options?: PatchResourcesOptions;
 }
 
+export interface CreateResourcesRequest {
+  contextName: string;
+  namespace?: string;
+  yamlDocuments: string;
+}
+
 export interface DeleteResourceRequest {
   apiVersion: string;
   kind: string;

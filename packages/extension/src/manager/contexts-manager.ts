@@ -20,6 +20,7 @@ import {
   ApisApi,
   ApiException,
   CoreV1Event,
+  HttpMethod,
   KubeConfig,
   KubernetesObjectApi,
   loadAllYaml,
@@ -28,6 +29,7 @@ import {
   V1Status,
   type KubernetesObject,
   type ObjectCache,
+  type V1APIResource,
 } from '@kubernetes/client-node';
 import { request as httpRequest } from 'node:http';
 
@@ -111,6 +113,10 @@ import {
   ResourceCount,
   type ApiGroupList,
   type ApiResourceList,
+  type CreatedResource,
+  type CreateResourcesError as CreateResourcesFailure,
+  type KubernetesObject as PublicKubernetesObject,
+  type ResourceToCreate,
 } from '@podman-desktop/kubernetes-dashboard-extension-api';
 import { TelemetryLoggerSymbol } from '/@/inject/symbol.js';
 import { KubernetesApiValidator } from './kubernetes-api-validator.js';
@@ -120,6 +126,45 @@ const HEALTH_CHECK_TIMEOUT_MS = 5_000;
 const DEFAULT_NAMESPACE = 'default';
 const LAZY_INFORMER_GRACE_PERIOD_MS = 30_000;
 
+class ResourceObjectApi extends KubernetesObjectApi {
+  async findResource(apiVersion: string, kind: string): Promise<V1APIResource> {
+    const groupAndVersion = /^(?:[a-z0-9](?:[-.a-z0-9]*[a-z0-9])?\/)?[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
+    if (apiVersion.search(groupAndVersion) === -1) {
+      throw new Error(`Invalid Kubernetes apiVersion ${JSON.stringify(apiVersion)}`);
+    }
+    const resource = await this.resource(apiVersion, kind);
+    if (!resource || resource.name.includes('/')) {
+      throw new Error(`Unrecognized API version and kind: ${apiVersion} ${kind}`);
+    }
+    return resource;
+  }
+
+  collectionPath(apiVersion: string, plural: string, namespace?: string): string {
+    const root = this.apiVersionPath(apiVersion);
+    return namespace === undefined ? `${root}/${plural}` : `${root}/namespaces/${namespace}/${plural}`;
+  }
+
+  async createDocument(path: string, body: KubernetesObject): Promise<PublicKubernetesObject> {
+    const request = this.configuration.baseServer.makeRequestContext(path, HttpMethod.POST);
+    request.setHeaderParam('Accept', 'application/json');
+    request.setHeaderParam('Content-Type', 'application/json');
+    request.setBody(JSON.stringify(body));
+    // Generated models are selected by version and kind alone, so a custom kind that
+    // shares its name with a built-in kind could otherwise lose fields.
+    return this.requestPromise(request, 'KubernetesObject');
+  }
+}
+
+function resolveCreateNamespace(resource: V1APIResource, namespace?: string): string | undefined {
+  if (!resource.namespaced) {
+    return undefined;
+  }
+  if (namespace === undefined) {
+    throw new Error('A destination namespace is required for namespaced resources');
+  }
+  return namespace;
+}
+
 export class ApiResourceError extends Error {
   constructor(
     message: string,
@@ -128,6 +173,40 @@ export class ApiResourceError extends Error {
   ) {
     super(message);
     this.name = 'ApiResourceError';
+  }
+}
+
+class CreateResourcesError extends ApiResourceError implements CreateResourcesFailure {
+  readonly cause: unknown;
+
+  constructor(
+    readonly contextName: string,
+    readonly failedResource: ResourceToCreate,
+    readonly createdResources: readonly CreatedResource[],
+    cause: unknown,
+  ) {
+    const { kind, name, generateName, namespace } = failedResource;
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    const resource = [namespace, name ?? generateName ?? '<unnamed>'].filter(Boolean).join('/');
+    super(
+      `Failed to create ${kind ?? 'resource'} ${resource} in ${contextName}: ${detail}`,
+      cause instanceof ApiResourceError ? cause.statusCode : undefined,
+      cause instanceof ApiResourceError ? cause.retryAfter : undefined,
+    );
+    this.name = 'CreateResourcesError';
+    this.cause = cause;
+  }
+}
+
+function normalizeApiError(error: unknown): unknown {
+  return error instanceof ApiException
+    ? new ApiResourceError(error.message, error.code, error.headers['retry-after'])
+    : error;
+}
+
+function validateNamespace(namespace: string): void {
+  if (namespace.length > 63 || namespace.search(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/) === -1) {
+    throw new Error(`Invalid Kubernetes namespace ${JSON.stringify(namespace)}`);
   }
 }
 
@@ -1103,6 +1182,69 @@ export class ContextsManager implements ContextsApi {
 
   async applyResources(yamlDocuments: string, options?: ApplyResourcesOptions): Promise<void> {
     await this.patchResourcesInternal(yamlDocuments, options, true);
+  }
+
+  async createResources(
+    contextName: string,
+    namespace: string | undefined,
+    yamlDocuments: string,
+  ): Promise<CreatedResource[]> {
+    if (namespace !== undefined) {
+      validateNamespace(namespace);
+    }
+    const config = this.#dispatcher.getKubeConfigSingleContext(contextName).getKubeConfig();
+    const client = config.makeApiClient(ResourceObjectApi);
+    const documents: unknown[] = jsYaml.loadAll(this.convertYamlFrom11to12(yamlDocuments));
+    const manifests = documents.filter(document => (document ?? undefined) !== undefined) as KubernetesObject[];
+    if (manifests.length === 0) {
+      throw new Error('No Kubernetes resource manifests provided');
+    }
+    const createdResources: CreatedResource[] = [];
+
+    for (const manifest of manifests) {
+      const { apiVersion, kind, metadata } = manifest;
+      let resourceNamespace = namespace;
+      try {
+        if (typeof apiVersion !== 'string' || !apiVersion || typeof kind !== 'string' || !kind) {
+          throw new Error('Each resource must specify apiVersion and kind');
+        }
+        const resource = await client.findResource(apiVersion, kind);
+        resourceNamespace = resolveCreateNamespace(resource, namespace);
+        const spec: KubernetesObject = { ...manifest, metadata: { ...metadata, namespace: resourceNamespace } };
+        const path = client.collectionPath(apiVersion, resource.name, resourceNamespace);
+        const created = await client.createDocument(path, spec);
+        const status: unknown = created;
+        if (this.isV1Status(status) && this.isFailureStatus(status)) {
+          throw new ApiResourceError(status.message ?? status.reason ?? 'Creation failed', status.code, undefined);
+        }
+        const { name, namespace: createdNamespace, uid } = created.metadata ?? {};
+        if (typeof name !== 'string' || typeof uid !== 'string') {
+          throw new Error('Kubernetes did not return a resource name and UID');
+        }
+        createdResources.push({
+          contextName,
+          apiVersion,
+          kind,
+          name,
+          uid,
+          namespace: typeof createdNamespace === 'string' ? createdNamespace : resourceNamespace,
+        });
+      } catch (error: unknown) {
+        throw new CreateResourcesError(
+          contextName,
+          {
+            apiVersion,
+            kind,
+            namespace: resourceNamespace,
+            name: metadata?.name,
+            generateName: metadata?.generateName,
+          },
+          createdResources,
+          normalizeApiError(error),
+        );
+      }
+    }
+    return createdResources;
   }
 
   async patchResources(yamlDocuments: string, options?: ApplyResourcesOptions): Promise<void> {

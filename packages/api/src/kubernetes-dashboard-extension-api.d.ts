@@ -116,6 +116,36 @@ export interface KubernetesObject {
   [key: string]: unknown;
 }
 
+/** The identity reported for a manifest whose creation failed. */
+export interface ResourceToCreate {
+  apiVersion?: string;
+  kind?: string;
+  name?: string;
+  generateName?: string;
+  namespace?: string;
+}
+
+export interface ResourceTarget {
+  contextName: string;
+  apiVersion: string;
+  kind: string;
+  name: string;
+  namespace?: string;
+}
+
+/** The server-assigned identity of a created resource. */
+export interface CreatedResource extends ResourceTarget {
+  uid: string;
+}
+
+/** A rejected creation. Check `error.name === 'CreateResourcesError'` at runtime. */
+export interface CreateResourcesError extends ApiResourceError {
+  readonly contextName: string;
+  readonly failedResource: ResourceToCreate;
+  readonly createdResources: readonly CreatedResource[];
+  readonly cause: unknown;
+}
+
 /**
  * Resource items for a specific context and resource type.
  */
@@ -199,6 +229,24 @@ export interface KubernetesDashboardExtensionApi {
    * The subscriber is used to subscribe to the events emitted by the Kubernetes Dashboard extension.
    */
   getSubscriber(): KubernetesDashboardSubscriber;
+
+  /**
+   * Creates Kubernetes resources sequentially in YAML document order, including custom resources.
+   * Accepts one or more manifests separated by `---`.
+   * Each manifest supplies `apiVersion` and `kind`. A destination namespace is required for
+   * namespaced kinds and overrides the manifest namespace. Cluster-scoped kinds ignore it.
+   * Returns server-assigned identities in creation order. The destination stays fixed for the batch.
+   * On the first failure, rejects with a {@link CreateResourcesError} describing the failed resource
+   * and all confirmed creations. A conflict (HTTP 409) leaves the existing object untouched.
+   * Successful creations are kept and failures reach the caller without Dashboard notifications.
+   * An invalid destination or YAML syntax error rejects before any manifest is attempted. After
+   * a transport failure, check the failed resource on the server before retrying.
+   */
+  createResources(
+    contextName: string,
+    namespace: string | undefined,
+    yamlDocuments: string,
+  ): Promise<CreatedResource[]>;
 
   /**
    * Patches Kubernetes resources.
