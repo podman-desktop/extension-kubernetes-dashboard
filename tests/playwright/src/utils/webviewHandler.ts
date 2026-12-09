@@ -32,7 +32,6 @@ export async function handleWebview(runner: Runner, page: Page, navigationBar: N
   }
   await playExpect(navButton).toBeEnabled();
   await navButton.click();
-  await page.waitForTimeout(2_000);
 
   const webView = page.getByRole('document', { name: PAGE_BODY_LABEL });
   await playExpect(webView).toBeVisible();
