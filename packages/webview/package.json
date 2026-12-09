@@ -21,7 +21,7 @@
     "cronstrue": "^3.64.0",
     "inversify": "^7.11.0",
     "moment": "^2.31.0",
-    "svelte-preprocess": "^6.0.5",
+    "svelte-preprocess": "^6.0.6",
     "tinro": "^0.6.12",
     "yaml": "^2.9.1"
   },
@@ -60,7 +60,7 @@
     "svelte": "^5",
     "svelte-fa": "^4.0.3",
     "svelte-markdown": "^0.4.1",
-    "svelte-preprocess": "^6.0.5",
+    "svelte-preprocess": "^6.0.6",
     "tailwindcss": "^4",
     "vite": "^8.4",
     "vitest": "^5"
