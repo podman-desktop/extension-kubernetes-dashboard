@@ -24,6 +24,7 @@ import { dirname } from 'node:path';
 import type {
   ContextsHealthsInfo,
   ContextsPermissionsInfo,
+  CreateResourcesError,
   KubernetesDashboardExtensionApi,
   KubernetesDashboardSubscriber,
   ResourcesCountInfo,
@@ -34,6 +35,7 @@ import { extensions, type Disposable } from '@podman-desktop/api';
 import type {
   BridgeConfig,
   ConnectRequest,
+  CreateResourcesRequest,
   DeleteResourceRequest,
   PatchResourcesRequest,
   PatchSubresourceRequest,
@@ -47,6 +49,9 @@ const DEFAULT_SUBSCRIPTION_TIMEOUT_MS = 10_000;
 
 interface ErrorResponse {
   errors?: ErrorResponse[];
+  contextName?: CreateResourcesError['contextName'];
+  failedResource?: CreateResourcesError['failedResource'];
+  createdResources?: CreateResourcesError['createdResources'];
   message: string;
   name: string;
   retryAfter?: string;
@@ -120,6 +125,17 @@ export class DashboardApiBridge implements Disposable {
       case 'POST /resources/patch':
         await this.handlePatchResources(request, response);
         break;
+      case 'POST /resources/create': {
+        const { contextName, namespace, yamlDocuments } = await this.readJson<CreateResourcesRequest>(request);
+        if (typeof yamlDocuments !== 'string') {
+          throw new HttpError('yamlDocuments must be a string', 400);
+        }
+        this.sendSuccess(
+          response,
+          await this.requireDashboardApi().createResources(contextName, namespace, yamlDocuments),
+        );
+        break;
+      }
       case 'POST /subscriptions/next':
         await this.handleNextSubscription(request, response);
         break;
@@ -309,6 +325,10 @@ export class DashboardApiBridge implements Disposable {
     };
     if (error instanceof AggregateError) {
       result.errors = error.errors.map((failure: unknown) => this.serializeError(failure));
+    }
+    if (error instanceof Error && error.name === 'CreateResourcesError') {
+      const { contextName, failedResource, createdResources } = error as CreateResourcesError;
+      Object.assign(result, { contextName, failedResource, createdResources });
     }
     if (!error || typeof error !== 'object') {
       return result;
