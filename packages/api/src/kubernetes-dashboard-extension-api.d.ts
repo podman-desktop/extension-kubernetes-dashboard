@@ -239,8 +239,10 @@ export interface KubernetesDashboardExtensionApi {
    * On the first failure, rejects with a {@link CreateResourcesError} describing the failed resource
    * and all confirmed creations. A conflict (HTTP 409) leaves the existing object untouched.
    * Successful creations are kept and failures reach the caller without Dashboard notifications.
-   * An invalid destination or YAML syntax error rejects before any manifest is attempted. After
-   * a transport failure, check the failed resource on the server before retrying.
+   * An unknown context, invalid supplied namespace, or YAML syntax error rejects before any manifest
+   * is attempted. If the destination namespace is omitted, the batch stops at the first namespaced
+   * manifest and reports any earlier cluster-scoped creations. After a transport failure, check
+   * the failed resource on the server before retrying.
    */
   createResources(
     contextName: string,
