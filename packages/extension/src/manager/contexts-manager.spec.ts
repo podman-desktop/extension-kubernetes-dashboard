@@ -2950,29 +2950,65 @@ describe('lazy informer lifecycle', () => {
   });
 });
 
-test('createResources returns the creation failure without notifying the Dashboard', async () => {
-  const manager = new TestContextsManager();
-  vi.spyOn(manager, 'startMonitoring').mockResolvedValue(undefined);
-  const kubeConfig = new KubeConfig();
-  kubeConfig.loadFromOptions(kcWithContext1asDefault);
-  const createDocument = vi.fn().mockRejectedValue(new ApiException(409, 'AlreadyExists', {}, {}));
-  vi.spyOn(KubeConfig.prototype, 'makeApiClient').mockReturnValue({
-    findResource: vi.fn().mockResolvedValue({ name: 'configmaps', namespaced: true }),
-    collectionPath: vi.fn().mockReturnValue('/api/v1/namespaces/ns1/configmaps'),
-    createDocument,
-  } as unknown as KubernetesObjectApi);
-  await manager.update(kubeConfig);
+describe('createResources', () => {
+  const findResource = vi.fn();
+  const collectionPath = vi.fn();
+  const createDocument = vi.fn();
+  let manager: TestContextsManager;
 
-  await expect(
-    manager.createResources('context1', 'ns1', 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: existing}'),
-  ).rejects.toMatchObject({
-    name: 'CreateResourcesError',
-    statusCode: 409,
-    failedResource: { apiVersion: 'v1', kind: 'ConfigMap', name: 'existing', namespace: 'ns1' },
-    createdResources: [],
+  beforeEach(async () => {
+    manager = new TestContextsManager();
+    vi.spyOn(manager, 'startMonitoring').mockResolvedValue(undefined);
+    const kubeConfig = new KubeConfig();
+    kubeConfig.loadFromOptions(kcWithContext1asDefault);
+    vi.spyOn(KubeConfig.prototype, 'makeApiClient').mockReturnValue({
+      findResource,
+      collectionPath,
+      createDocument,
+    } as unknown as KubernetesObjectApi);
+    await manager.update(kubeConfig);
   });
-  expect(createDocument).toHaveBeenCalledOnce();
-  expect(window.showNotification).not.toHaveBeenCalled();
+
+  test('returns the creation failure without notifying the Dashboard', async () => {
+    findResource.mockResolvedValue({ name: 'configmaps', namespaced: true });
+    collectionPath.mockReturnValue('/api/v1/namespaces/ns1/configmaps');
+    createDocument.mockRejectedValue(new ApiException(409, 'AlreadyExists', {}, {}));
+
+    await expect(
+      manager.createResources('context1', 'ns1', 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: existing}'),
+    ).rejects.toMatchObject({
+      name: 'CreateResourcesError',
+      statusCode: 409,
+      failedResource: { apiVersion: 'v1', kind: 'ConfigMap', name: 'existing', namespace: 'ns1' },
+      createdResources: [],
+    });
+    expect(createDocument).toHaveBeenCalledOnce();
+    expect(window.showNotification).not.toHaveBeenCalled();
+  });
+
+  test('reports prior cluster-scoped creations when a later manifest requires an omitted namespace', async () => {
+    const apiVersion = 'rbac.authorization.k8s.io/v1';
+    findResource
+      .mockResolvedValueOnce({ name: 'clusterroles', namespaced: false })
+      .mockResolvedValueOnce({ name: 'configmaps', namespaced: true });
+    collectionPath.mockReturnValue(`/apis/${apiVersion}/clusterroles`);
+    createDocument.mockResolvedValue({ apiVersion, kind: 'ClusterRole', metadata: { name: 'role', uid: 'uid1' } });
+    const manifests = [
+      `apiVersion: ${apiVersion}\nkind: ClusterRole\nmetadata: {name: role}\nrules: []`,
+      'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: config}',
+    ].join('\n---\n');
+
+    await expect(manager.createResources('context1', undefined, manifests)).rejects.toMatchObject({
+      name: 'CreateResourcesError',
+      message: expect.stringContaining('A destination namespace is required'),
+      failedResource: { apiVersion: 'v1', kind: 'ConfigMap', name: 'config', namespace: undefined },
+      createdResources: [
+        { contextName: 'context1', apiVersion, kind: 'ClusterRole', name: 'role', uid: 'uid1', namespace: undefined },
+      ],
+    });
+    expect(collectionPath).toHaveBeenCalledExactlyOnceWith(apiVersion, 'clusterroles', undefined);
+    expect(createDocument).toHaveBeenCalledOnce();
+  });
 });
 
 describe('getApiResources', () => {
