@@ -26,6 +26,8 @@ import type {
   ConnectOptions,
   ContextsHealthsInfo,
   ContextsPermissionsInfo,
+  CreatedResource,
+  CreateResourcesError,
   PatchResourcesOptions,
   ResourcesCountInfo,
   ResourceUpdateInfo,
@@ -61,6 +63,9 @@ interface BridgeHandshake {
 
 interface BridgeErrorResponse {
   errors?: BridgeErrorResponse[];
+  contextName?: CreateResourcesError['contextName'];
+  failedResource?: CreateResourcesError['failedResource'];
+  createdResources?: CreateResourcesError['createdResources'];
   message: string;
   name: string;
   retryAfter?: string;
@@ -84,12 +89,19 @@ export class DashboardApiBridgeError extends Error {
   readonly retryAfter: string | undefined;
   readonly statusCode: number | undefined;
 
+  readonly contextName: string | undefined;
+  readonly failedResource: CreateResourcesError['failedResource'] | undefined;
+  readonly createdResources: CreateResourcesError['createdResources'] | undefined;
+
   constructor(error: BridgeErrorResponse) {
     super(error.message);
     this.name = error.name;
     this.errors = error.errors?.map(failure => new DashboardApiBridgeError(failure));
     this.retryAfter = error.retryAfter;
     this.statusCode = error.statusCode;
+    this.contextName = error.contextName;
+    this.failedResource = error.failedResource;
+    this.createdResources = error.createdResources;
   }
 }
 
@@ -158,6 +170,14 @@ export class DashboardApiClient {
 
   async patchResources(yamlDocuments: string, options?: PatchResourcesOptions): Promise<void> {
     await this.request('/resources/patch', { yamlDocuments, options });
+  }
+
+  createResources(
+    contextName: string,
+    namespace: string | undefined,
+    yamlDocuments: string,
+  ): Promise<CreatedResource[]> {
+    return this.request('/resources/create', { contextName, namespace, yamlDocuments }, 30_000);
   }
 
   async deleteResource(apiVersion: string, kind: string, name: string, namespace?: string): Promise<void> {
