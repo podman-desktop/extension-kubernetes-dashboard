@@ -116,7 +116,11 @@ export interface KubernetesObject {
   [key: string]: unknown;
 }
 
-/** The identity reported for a manifest whose creation failed. */
+/**
+ * The identity reported in {@link CreateResourcesError.failedResource}.
+ * The error includes this object even when the manifest fails validation because `apiVersion`
+ * or `kind` is missing. Each missing field is `undefined`.
+ */
 export interface ResourceToCreate {
   apiVersion?: string;
   kind?: string;
@@ -233,7 +237,7 @@ export interface KubernetesDashboardExtensionApi {
   /**
    * Creates Kubernetes resources sequentially in YAML document order, including custom resources.
    * Accepts one or more manifests separated by `---`.
-   * Each manifest supplies `apiVersion` and `kind`. A destination namespace is required for
+   * Each manifest must specify `apiVersion` and `kind`. A destination namespace is required for
    * namespaced kinds and overrides the manifest namespace. Cluster-scoped kinds ignore it.
    * Returns server-assigned identities in creation order. The destination stays fixed for the batch.
    * On the first failure, rejects with a {@link CreateResourcesError} describing the failed resource
