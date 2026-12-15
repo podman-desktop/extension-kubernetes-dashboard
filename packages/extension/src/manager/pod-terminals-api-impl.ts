@@ -54,13 +54,7 @@ export class PodTerminalsApiImpl implements PodTerminalsApi, IDisposable {
 
     if (!instance) {
       instance = {
-        service: new PodTerminalService(
-          this.contextsManager.currentContext,
-          this.rpcExtension,
-          podName,
-          namespace,
-          containerName,
-        ),
+                service: new PodTerminalService(currentContext, this.rpcExtension, podName, namespace, containerName),
         connected: false,
       };
       this.#instances.set(this.getKey(podName, namespace, containerName), instance);
