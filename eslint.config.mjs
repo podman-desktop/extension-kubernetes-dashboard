@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2025 Red Hat, Inc.
+ * Copyright (C) 2025 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,11 +22,7 @@ import js from '@eslint/js';
 import typescriptLint from 'typescript-eslint';
 import tsParser from '@typescript-eslint/parser';
 import svelteParser from 'svelte-eslint-parser';
-import importPlugin from 'eslint-plugin-import';
-import { fixupConfigRules, fixupPluginRules } from '@eslint/compat';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
-import { FlatCompat } from '@eslint/eslintrc';
+import { fixupPluginRules } from '@eslint/compat';
 import unicorn from 'eslint-plugin-unicorn';
 import noNull from 'eslint-plugin-no-null';
 import sonarjs from 'eslint-plugin-sonarjs';
@@ -35,13 +31,8 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import vitest from '@vitest/eslint-plugin';
 import betterTailwindcss from 'eslint-plugin-better-tailwindcss';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-  recommendedConfig: js.configs.recommended,
-  allConfig: js.configs.all,
-});
+const typescriptExtensions = ['.ts', '.cts', '.mts', '.tsx'];
+const importExtensions = [...typescriptExtensions, '.js', '.jsx', '.mjs', '.cjs'];
 
 export default [
   ...podmanDesktop,
@@ -58,6 +49,7 @@ export default [
       'packages/extension/media/**',
       '**/.svelte-kit/',
       'scripts/**',
+      'tests/playwright/tests/',
       '**/src-generated/',
     ],
   },
@@ -66,24 +58,23 @@ export default [
   sonarjs.configs.recommended,
   ...svelte.configs['flat/recommended'],
   vitest.configs.recommended,
-  ...fixupConfigRules(
-    compat.extends('plugin:import/recommended', 'plugin:import/typescript'),
-  ),
   {
     plugins: {
       // compliant v9 plug-ins
       unicorn,
       vitest,
       // non-compliant v9 plug-ins
-      import: fixupPluginRules(importPlugin),
       'no-null': fixupPluginRules(noNull),
       'simple-import-sort': fixupPluginRules(simpleImportSort),
       'better-tailwindcss': fixupPluginRules(betterTailwindcss),
     },
     settings: {
-      'import/resolver': {
+      'import-x/extensions': importExtensions,
+      'import-x/parsers-next': [{ parser: tsParser, extensions: typescriptExtensions }],
+      'import-x/external-module-folders': ['node_modules', 'node_modules/@types'],
+      'import-x/resolver': {
         typescript: true,
-        node: true,
+        node: { extensions: importExtensions },
 
         'eslint-import-resolver-custom-alias': {
           alias: {
@@ -164,17 +155,12 @@ export default [
        */
       quotes: ['error', 'single', { allowTemplateLiterals: true }],
 
-      // disabled import/namespace rule as the plug-in is not fully compatible using the compat mode
-      'import/namespace': 'off',
+      'import/export': 'error',
       'import/no-duplicates': 'error',
       'import/first': 'error',
       'import/newline-after-import': 'error',
       'import/no-extraneous-dependencies': 'error',
-      'import/no-unresolved': 'off',
       'sonarjs/no-nested-functions': 'off',
-      'import/default': 'off',
-      'import/no-named-as-default-member': 'off',
-      'import/no-named-as-default': 'off',
       'vitest/prefer-called-exactly-once-with': 'off',
       'vitest/valid-title': 'off',
       'vitest/no-alias-methods': 'error',
