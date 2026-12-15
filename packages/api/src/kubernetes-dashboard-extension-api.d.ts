@@ -118,8 +118,8 @@ export interface KubernetesObject {
 
 /**
  * The identity reported in {@link CreateResourcesError.failedResource}.
- * The error includes this object even when the manifest fails validation because `apiVersion`
- * or `kind` is missing. Each missing field is `undefined`.
+ * The error includes this object even when the manifest fails validation.
+ * Missing fields and non-string values are reported as `undefined`.
  */
 export interface ResourceToCreate {
   apiVersion?: string;

@@ -123,6 +123,32 @@ describe('createResources', () => {
     expect(client.createDocument).toHaveBeenCalledOnce();
   });
 
+  test('reports prior creations when a later manifest has non-string identity fields', async () => {
+    const namespace = 'ns1';
+    vi.mocked(client.findResource).mockResolvedValue(configMapResource);
+    vi.mocked(client.collectionPath).mockReturnValue('/api/v1/namespaces/ns1/configmaps');
+    vi.mocked(client.createDocument).mockResolvedValue({
+      apiVersion: 'v1',
+      kind: 'ConfigMap',
+      metadata: { name: 'config', namespace, uid: 'uid1' },
+    });
+    const manifests = [
+      configMapManifest,
+      'apiVersion: v1\nkind: {toString: null}\nmetadata: {name: {toString: null}, generateName: {toString: null}}',
+    ].join('\n---\n');
+
+    await expect(manager.createResources(context.name, namespace, manifests)).rejects.toMatchObject({
+      name: 'CreateResourcesError',
+      message: `Failed to create resource ${namespace}/<unnamed> in ${context.name}: Each resource must specify apiVersion and kind`,
+      failedResource: { apiVersion: 'v1', kind: undefined, name: undefined, generateName: undefined, namespace },
+      createdResources: [
+        { contextName: context.name, apiVersion: 'v1', kind: 'ConfigMap', name: 'config', uid: 'uid1', namespace },
+      ],
+    });
+    expect(client.findResource).toHaveBeenCalledExactlyOnceWith('v1', 'ConfigMap');
+    expect(client.createDocument).toHaveBeenCalledOnce();
+  });
+
   test('rejects an invalid apiVersion before discovering resources', async () => {
     await expect(
       manager.createResources(

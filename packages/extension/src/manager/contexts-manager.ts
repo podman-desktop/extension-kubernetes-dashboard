@@ -161,6 +161,10 @@ function resolveCreateNamespace(resource: V1APIResource, namespace?: string): st
   return namespace;
 }
 
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
 export class ApiResourceError extends Error {
   constructor(
     message: string,
@@ -1224,11 +1228,11 @@ export class ContextsManager implements ContextsApi {
         throw new CreateResourcesError(
           contextName,
           {
-            apiVersion,
-            kind,
+            apiVersion: stringOrUndefined(apiVersion),
+            kind: stringOrUndefined(kind),
             namespace: resourceNamespace,
-            name: metadata?.name,
-            generateName: metadata?.generateName,
+            name: stringOrUndefined(metadata?.name),
+            generateName: stringOrUndefined(metadata?.generateName),
           },
           createdResources,
           normalizeApiError(error),
