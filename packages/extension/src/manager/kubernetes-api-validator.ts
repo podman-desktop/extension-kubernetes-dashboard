@@ -20,6 +20,24 @@ import { injectable } from 'inversify';
 
 @injectable()
 export class KubernetesApiValidator {
+  /**
+   * Accepts a version such as `v1` or a group/version such as `networking.k8s.io/v1`.
+   * Both parts allow lowercase letters, digits, and hyphens. The group also allows dots.
+   * Each part must start and end with a lowercase letter or digit.
+   */
+  validateApiVersion(apiVersion: string): void {
+    const groupAndVersion = /^(?:[a-z0-9](?:[-.a-z0-9]*[a-z0-9])?\/)?[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
+    if (apiVersion.search(groupAndVersion) === -1) {
+      throw new Error(`Invalid Kubernetes apiVersion ${JSON.stringify(apiVersion)}`);
+    }
+  }
+
+  validateNamespace(namespace: string): void {
+    if (namespace.length > 63 || namespace.search(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/) === -1) {
+      throw new Error(`Invalid Kubernetes namespace ${JSON.stringify(namespace)}`);
+    }
+  }
+
   validateGroupVersion(groupVersion: string): void {
     for (const part of groupVersion.split('/')) {
       if (part === '' || part === '.' || part === '..') {

@@ -128,10 +128,6 @@ const LAZY_INFORMER_GRACE_PERIOD_MS = 30_000;
 
 class ResourceObjectApi extends KubernetesObjectApi {
   async findResource(apiVersion: string, kind: string): Promise<V1APIResource> {
-    const groupAndVersion = /^(?:[a-z0-9](?:[-.a-z0-9]*[a-z0-9])?\/)?[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
-    if (apiVersion.search(groupAndVersion) === -1) {
-      throw new Error(`Invalid Kubernetes apiVersion ${JSON.stringify(apiVersion)}`);
-    }
     const resource = await this.resource(apiVersion, kind);
     if (!resource || resource.name.includes('/')) {
       throw new Error(`Unrecognized API version and kind: ${apiVersion} ${kind}`);
@@ -202,12 +198,6 @@ function normalizeApiError(error: unknown): unknown {
   return error instanceof ApiException
     ? new ApiResourceError(error.message, error.code, error.headers['retry-after'])
     : error;
-}
-
-function validateNamespace(namespace: string): void {
-  if (namespace.length > 63 || namespace.search(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/) === -1) {
-    throw new Error(`Invalid Kubernetes namespace ${JSON.stringify(namespace)}`);
-  }
 }
 
 /**
@@ -1190,7 +1180,7 @@ export class ContextsManager implements ContextsApi {
     yamlDocuments: string,
   ): Promise<CreatedResource[]> {
     if (namespace !== undefined) {
-      validateNamespace(namespace);
+      this.kubernetesApiValidator.validateNamespace(namespace);
     }
     const config = this.#dispatcher.getKubeConfigSingleContext(contextName).getKubeConfig();
     const client = config.makeApiClient(ResourceObjectApi);
@@ -1208,6 +1198,7 @@ export class ContextsManager implements ContextsApi {
         if (typeof apiVersion !== 'string' || !apiVersion || typeof kind !== 'string' || !kind) {
           throw new Error('Each resource must specify apiVersion and kind');
         }
+        this.kubernetesApiValidator.validateApiVersion(apiVersion);
         const resource = await client.findResource(apiVersion, kind);
         resourceNamespace = resolveCreateNamespace(resource, namespace);
         const spec: KubernetesObject = { ...manifest, metadata: { ...metadata, namespace: resourceNamespace } };
