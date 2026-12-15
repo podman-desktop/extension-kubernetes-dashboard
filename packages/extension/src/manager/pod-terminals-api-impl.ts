@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2025 Red Hat, Inc.
+ * Copyright (C) 2025 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,6 +21,8 @@ import { IDisposable, PodTerminalsApi } from '@kubernetes-dashboard/channels';
 import { PodTerminalService } from '/@/pod-terminal/pod-terminal-service';
 import { ContextsManager } from './contexts-manager';
 import { RpcExtension } from '@kubernetes-dashboard/rpc';
+import type { V1Pod } from '@kubernetes/client-node';
+import { resolveShellCommand } from '/@/pod-terminal/shell-command';
 
 type PodTerminalInstance = {
   service: PodTerminalService;
@@ -37,9 +39,17 @@ export class PodTerminalsApiImpl implements PodTerminalsApi, IDisposable {
   ) {}
 
   async startTerminal(podName: string, namespace: string, containerName: string): Promise<void> {
-    if (!this.contextsManager.currentContext) {
+    const currentContext = this.contextsManager.currentContext;
+    if (!currentContext) {
       throw new Error('No current context found');
     }
+    const pod = this.contextsManager.getResourceDetails(
+      currentContext.getKubeConfig().currentContext,
+      'pods',
+      podName,
+      namespace,
+    ) as V1Pod | undefined;
+    const command = resolveShellCommand(pod?.metadata?.annotations, containerName);
     let instance: PodTerminalInstance | undefined = this.#instances.get(this.getKey(podName, namespace, containerName));
 
     if (!instance) {
@@ -57,7 +67,7 @@ export class PodTerminalsApiImpl implements PodTerminalsApi, IDisposable {
     }
 
     if (!instance.connected) {
-      await instance.service.startTerminal(async (): Promise<void> => {
+      await instance.service.startTerminal(command, async (): Promise<void> => {
         if (instance) {
           instance.connected = false;
         }

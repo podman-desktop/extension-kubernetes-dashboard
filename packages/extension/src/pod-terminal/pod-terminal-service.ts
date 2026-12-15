@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2025 Red Hat, Inc.
+ * Copyright (C) 2025 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -56,7 +56,7 @@ export class PodTerminalService {
     };
   }
 
-  async startTerminal(onClose: () => Promise<void>): Promise<void> {
+  async startTerminal(command: string[], onClose: () => Promise<void>): Promise<void> {
     this.#stdoutResizableTerminalWriter = new ResizableTerminalWriter(new BufferedStreamWriter(this.onData('stdout')));
     this.#stderrResizableTerminalWriter = new ResizableTerminalWriter(new BufferedStreamWriter(this.onData('stderr')));
     this.#stdout = new ExecStreamWriter(this.#stdoutResizableTerminalWriter);
@@ -68,7 +68,7 @@ export class PodTerminalService {
       this.namespace,
       this.podName,
       this.containerName,
-      ['/bin/sh', '-c', 'if command -v bash >/dev/null 2>&1; then bash; else sh; fi'],
+      command,
       this.#stdout,
       this.#stderr,
       this.#stdin,
