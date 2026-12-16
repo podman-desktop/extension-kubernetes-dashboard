@@ -26,6 +26,55 @@ beforeEach(() => {
   validator = new KubernetesApiValidator();
 });
 
+describe('validateApiVersion', () => {
+  test.each(['v1', 'apps/v1', 'networking.k8s.io/v1', 'my-group.example.com/v1beta2', 'a/v', '1/a-2'])(
+    'accepts apiVersion %j',
+    apiVersion => {
+      expect(() => validator.validateApiVersion(apiVersion)).not.toThrow();
+    },
+  );
+
+  test.each([
+    '',
+    '/v1',
+    'apps/',
+    'apps//v1',
+    'apps/v1/extra',
+    './v1',
+    '../v1',
+    '-apps/v1',
+    'apps-/v1',
+    'apps./v1',
+    'Apps/v1',
+    'apps/V1',
+    'apps/-v1',
+    'apps/v1-',
+    'apps/v1.2',
+    'apps/v_1',
+    ' v1',
+    'v1\n',
+  ])('rejects apiVersion %j', apiVersion => {
+    expect(() => validator.validateApiVersion(apiVersion)).toThrow(
+      `Invalid Kubernetes apiVersion ${JSON.stringify(apiVersion)}`,
+    );
+  });
+});
+
+describe('validateNamespace', () => {
+  test.each(['a', '0', 'team-1', 'a'.repeat(63)])('accepts namespace %j', namespace => {
+    expect(() => validator.validateNamespace(namespace)).not.toThrow();
+  });
+
+  test.each(['', 'a'.repeat(64), 'Team', '-team', 'team-', 'team_one', 'team.one', 'team/one', 'team one', 'team\n'])(
+    'rejects namespace %j',
+    namespace => {
+      expect(() => validator.validateNamespace(namespace)).toThrow(
+        `Invalid Kubernetes namespace ${JSON.stringify(namespace)}`,
+      );
+    },
+  );
+});
+
 describe('validateGroupVersion', () => {
   test.each(['v1', 'apps/v1', 'batch/v1', 'networking.k8s.io/v1', 'rbac.authorization.k8s.io/v1beta1'])(
     'accepts valid groupVersion %s',
