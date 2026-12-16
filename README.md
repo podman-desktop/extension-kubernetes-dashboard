@@ -123,11 +123,71 @@ Select **Apply YAML** from a resource list to create or update resources
 1. Open a pod.
 2. Select **Logs** to read logs from one container or all containers.
 3. Set the colorizer, timestamps, previous logs, stream, line count, or time range.
-4. Select **Terminal** to open a shell in an active container.
+4. Select **Terminal** to connect to a running container. If more than one is running, select the container you want.
 
 ![Pod logs](https://raw.githubusercontent.com/podman-desktop/extension-kubernetes-dashboard/main/docs/img/pod-logs.png)
 
 ![Pod terminal](https://raw.githubusercontent.com/podman-desktop/extension-kubernetes-dashboard/main/docs/img/pod-terminal.png)
+
+#### Configure pod annotations
+
+Before creating a Pod or Deployment, add the log or terminal annotations from the examples below to its manifest.
+
+- In a Pod manifest, use `metadata.annotations`.
+- In a Deployment manifest, use `spec.template.metadata.annotations` so each pod the Deployment creates inherits them.
+
+To configure logs or terminals on an existing pod, open its **Patch** tab, add the annotations under
+`metadata.annotations`, and select **Patch resource**.
+
+#### Pod log annotations
+
+Log annotations set the initial options for all containers in the pod. Use the controls on the **Logs** tab to change
+these options while viewing logs.
+
+| Annotation                                                  | Effect                                         |
+| ----------------------------------------------------------- | ---------------------------------------------- |
+| `kubernetes-dashboard.podman-desktop.io/logs-colors`        | Selects the log message colorizer.             |
+| `kubernetes-dashboard.podman-desktop.io/logs-timestamps`    | Set to `"true"` to enable **Show timestamps**. |
+| `kubernetes-dashboard.podman-desktop.io/logs-tail-lines`    | Sets the initial number of recent lines.       |
+| `kubernetes-dashboard.podman-desktop.io/logs-since-seconds` | Sets the initial time range in seconds.        |
+
+Supported colorizers are `log level colors`, `json colors`, `json colors with indent`, `logfmt colors`,
+`logfmt colors with indent`, and `no colors`. An omitted or unrecognized value uses `log level colors`.
+Use `no colors` to disable log message highlighting. Container names can still appear in color when viewing logs
+from multiple containers.
+
+```yaml
+metadata:
+  annotations:
+    kubernetes-dashboard.podman-desktop.io/logs-colors: 'json colors'
+    kubernetes-dashboard.podman-desktop.io/logs-timestamps: 'true'
+    kubernetes-dashboard.podman-desktop.io/logs-tail-lines: '200'
+    kubernetes-dashboard.podman-desktop.io/logs-since-seconds: '600'
+```
+
+#### Pod terminal annotations
+
+Set `kubernetes-dashboard.podman-desktop.io/shell` to choose the command for every container in a pod. To override it for
+one container, set `kubernetes-dashboard.podman-desktop.io/shell.<container-name>` using the name from `spec.containers`.
+
+The override supports container names up to 57 characters. Kubernetes allows up to 63 characters after the `/` in an
+annotation key, and `shell.` takes six. For longer names, use the pod-wide `shell` annotation.
+
+```yaml
+metadata:
+  annotations:
+    kubernetes-dashboard.podman-desktop.io/shell: 'psql -U postgres'
+    kubernetes-dashboard.podman-desktop.io/shell.sidecar: '/bin/ash'
+```
+
+In this example, **Terminal** opens `/bin/ash` for `sidecar` and starts `psql -U postgres` for other containers.
+The dashboard runs the executable directly in the selected container, so it can work in an image without `/bin/sh`.
+Quote arguments that contain spaces. Shell features such as pipes or variable expansion require an explicit shell command.
+The executable must be installed in the selected container.
+
+If neither annotation is set for a container, or if the selected value is empty or malformed, the default command uses
+`/bin/sh` to start `bash` if available, or `sh` otherwise. If you change an annotation while a terminal session is
+running, exit that session and reopen **Terminal** to start a session with the updated command.
 
 ### Port forwarding
 
@@ -137,19 +197,6 @@ Select **Apply YAML** from a resource list to create or update resources
 4. Open **Network > Port Forwarding** to open or remove the port forward.
 
 ![Manage port forwards](https://raw.githubusercontent.com/podman-desktop/extension-kubernetes-dashboard/main/docs/img/port-forwarding.png)
-
-#### Pod log annotations
-
-Pod annotations can define the initial log options without having to configure anything within the Kubernetes dashboard.
-
-| Annotation                                                  | Effect                                                                                          |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `kubernetes-dashboard.podman-desktop.io/logs-colors`        | Sets the colorizer. The default value is `log level colors`. Use `no colors` to disable colors. |
-| `kubernetes-dashboard.podman-desktop.io/logs-timestamps`    | Set this value to `true` to show timestamps.                                                    |
-| `kubernetes-dashboard.podman-desktop.io/logs-tail-lines`    | Sets the initial number of recent lines.                                                        |
-| `kubernetes-dashboard.podman-desktop.io/logs-since-seconds` | Sets the initial time range in seconds.                                                         |
-
-The log view also supports JSON and logfmt colorizers.
 
 ## Preferences
 
