@@ -35,6 +35,7 @@ let {
 let logsXtermDiv: HTMLDivElement | undefined;
 let resizeHandler: () => void;
 let contextMenuHandler: (event: MouseEvent) => void;
+let destroyed = false;
 
 const remote = getContext<Remote>(Remote);
 const systemApi = remote.getProxy(API_SYSTEM);
@@ -55,12 +56,11 @@ async function copySelectionToClipboard(): Promise<boolean> {
 }
 
 async function refreshTerminal(): Promise<void> {
-  // missing element, return
-  if (!logsXtermDiv) {
+  if (destroyed || !logsXtermDiv) {
     return;
   }
   // grab font size
-  const fontSize = await systemApi.getTerminalFontSize();
+  const fontSize = 10;
   const lineHeight = 1; // TODO: get from configuration
 
   const terminalOptions = {
@@ -133,6 +133,17 @@ async function refreshTerminal(): Promise<void> {
   window.addEventListener('resize', resizeHandler);
 
   fitAddon.fit();
+
+  const configuredFontSize = await systemApi.getTerminalFontSize().catch(() => 10);
+
+  if (destroyed || !terminal) {
+    return;
+  }
+
+  if (terminal.options.fontSize !== configuredFontSize) {
+    terminal.options.fontSize = configuredFontSize;
+    fitAddon.fit();
+  }
 }
 
 $effect(() => {
@@ -147,10 +158,16 @@ $effect(() => {
 
 onMount(async () => {
   platformName = await systemApi.getPlatformName();
+
+  if (destroyed) {
+    return;
+  }
+
   await refreshTerminal();
 });
 
 onDestroy(() => {
+  destroyed = true;
   window.removeEventListener('resize', resizeHandler);
   logsXtermDiv?.removeEventListener('contextmenu', contextMenuHandler);
   terminal?.dispose();

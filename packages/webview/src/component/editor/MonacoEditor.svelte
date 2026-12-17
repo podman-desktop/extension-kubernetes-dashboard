@@ -24,6 +24,7 @@ let {
   ...restProps
 }: Props = $props();
 
+let destroyed = false;
 let editorInstance: Monaco.editor.IStandaloneCodeEditor;
 let editorContainer: HTMLElement;
 const remote = getContext<Remote>(Remote);
@@ -31,7 +32,16 @@ const systemApi = remote.getProxy(API_SYSTEM);
 
 onMount(async () => {
   const monaco = await MonacoManager.getMonaco();
-  const fontSize = await systemApi.getEditorFontSize();
+
+  if (destroyed) {
+    return;
+  }
+
+  const fontSize = await systemApi.getEditorFontSize().catch(() => 10);
+
+  if (destroyed) {
+    return;
+  }
 
   editorInstance = monaco.editor.create(editorContainer, {
     value: content,
@@ -53,6 +63,7 @@ onMount(async () => {
 });
 
 onDestroy(() => {
+  destroyed = true;
   editorInstance?.dispose();
 });
 

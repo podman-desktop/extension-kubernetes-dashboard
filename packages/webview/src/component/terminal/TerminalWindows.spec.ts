@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2025 Red Hat, Inc.
+ * Copyright (C) 2025 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -36,8 +36,19 @@ const remoteMocks = new RemoteMocks();
 
 beforeEach(() => {
   vi.resetAllMocks();
-  (Terminal.prototype as Terminal & { options: { scrollback?: number } }).options = {};
+
+  vi.mocked(Terminal).mockImplementation(function (this: Terminal, options) {
+    Object.defineProperty(this, 'options', {
+      value: { ...options },
+      writable: true,
+      configurable: true,
+    });
+
+    return this;
+  });
+
   remoteMocks.reset();
+
   remoteMocks.mock(API_SYSTEM, {
     getPlatformName: vi.fn().mockResolvedValue('linux'),
     getTerminalFontSize: vi.fn().mockResolvedValue(20),
@@ -59,6 +70,14 @@ function createTerminalMock(): Terminal {
     loadAddon: vi.fn(),
     options: {},
   } as unknown as Terminal;
+}
+
+function getCreatedTerminal(): Terminal {
+  const instance = vi.mocked(Terminal).mock.instances[0];
+
+  expect(instance).toBeDefined();
+
+  return instance;
 }
 
 test('expect terminal constructor to have been called on mount', async () => {
@@ -188,10 +207,71 @@ test('uses the configured terminal font size', async () => {
   });
 
   await vi.waitFor(() => {
-    expect(Terminal).toHaveBeenCalledWith(
-      expect.objectContaining({
-        fontSize: 20,
-      }),
-    );
+    expect(getCreatedTerminal().options.fontSize).toBe(20);
   });
+});
+
+test('uses the default font size when the preference request fails', async () => {
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockRejectedValue(new Error('Configuration unavailable'));
+
+  render(TerminalWindow, {
+    terminal: createTerminalMock(),
+  });
+
+  await vi.waitFor(() => {
+    expect(remoteMocks.get(API_SYSTEM).getTerminalFontSize).toHaveBeenCalledOnce();
+  });
+
+  expect(getCreatedTerminal().options.fontSize).toBe(10);
+  expect(getCreatedTerminal().open).toHaveBeenCalled();
+});
+
+test('initializes the terminal before the font size is available', async () => {
+  const { promise, resolve } = Promise.withResolvers<number>();
+
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockReturnValue(promise);
+
+  render(TerminalWindow, {
+    terminal: createTerminalMock(),
+  });
+
+  await vi.waitFor(() => {
+    expect(getCreatedTerminal().open).toHaveBeenCalledOnce();
+  });
+
+  expect(getCreatedTerminal().options.fontSize).toBe(10);
+
+  resolve(20);
+
+  await vi.waitFor(() => {
+    expect(getCreatedTerminal().options.fontSize).toBe(20);
+  });
+});
+
+test('does not update the terminal after destruction', async () => {
+  const { promise, resolve } = Promise.withResolvers<number>();
+
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockReturnValue(promise);
+
+  const { unmount } = render(TerminalWindow, {
+    terminal: createTerminalMock(),
+  });
+
+  await vi.waitFor(() => {
+    expect(remoteMocks.get(API_SYSTEM).getTerminalFontSize).toHaveBeenCalledOnce();
+  });
+
+  const instance = getCreatedTerminal();
+
+  expect(instance.options.fontSize).toBe(10);
+
+  unmount();
+
+  expect(instance.dispose).toHaveBeenCalledOnce();
+
+  resolve(20);
+
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  expect(instance.options.fontSize).toBe(10);
 });
