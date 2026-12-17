@@ -21,7 +21,6 @@ interface Props {
   lineCount?: number;
 }
 
-
 let {
   terminal = $bindable(),
   convertEol,
