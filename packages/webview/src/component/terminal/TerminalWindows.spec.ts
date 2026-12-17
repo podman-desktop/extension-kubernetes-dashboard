@@ -40,6 +40,7 @@ beforeEach(() => {
   remoteMocks.reset();
   remoteMocks.mock(API_SYSTEM, {
     getPlatformName: vi.fn().mockResolvedValue('linux'),
+    getTerminalFontSize: vi.fn().mockResolvedValue(20),
   } as unknown as SystemApi);
 });
 
@@ -179,4 +180,18 @@ test('search props should add terminal search controls', async () => {
   });
 
   expect(container).toBeInTheDocument();
+});
+
+test('uses the configured terminal font size', async () => {
+  render(TerminalWindow, {
+    terminal: createTerminalMock(),
+  });
+
+  await vi.waitFor(() => {
+    expect(Terminal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fontSize: 20,
+      }),
+    );
+  });
 });

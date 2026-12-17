@@ -21,6 +21,7 @@ interface Props {
   lineCount?: number;
 }
 
+
 let {
   terminal = $bindable(),
   convertEol,
@@ -60,7 +61,7 @@ async function refreshTerminal(): Promise<void> {
     return;
   }
   // grab font size
-  const fontSize = 10; // TODO: get from configuration
+  const fontSize = await systemApi.getTerminalFontSize();
   const lineHeight = 1; // TODO: get from configuration
 
   const terminalOptions = {

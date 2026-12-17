@@ -1,8 +1,10 @@
 <script lang="ts">
-import { onDestroy, onMount } from 'svelte';
+import { getContext, onDestroy, onMount } from 'svelte';
 import type * as Monaco from 'monaco-editor';
 import type { HTMLAttributes } from 'svelte/elements';
 import { MonacoManager } from './monaco';
+import { API_SYSTEM } from '@kubernetes-dashboard/channels';
+import { Remote } from '/@/remote/remote';
 
 interface Props extends HTMLAttributes<HTMLElement> {
   content: string;
@@ -24,9 +26,12 @@ let {
 
 let editorInstance: Monaco.editor.IStandaloneCodeEditor;
 let editorContainer: HTMLElement;
+const remote = getContext<Remote>(Remote);
+const systemApi = remote.getProxy(API_SYSTEM);
 
 onMount(async () => {
   const monaco = await MonacoManager.getMonaco();
+  const fontSize = await systemApi.getEditorFontSize();
 
   editorInstance = monaco.editor.create(editorContainer, {
     value: content,
@@ -34,7 +39,7 @@ onMount(async () => {
     automaticLayout: true,
     scrollBeyondLastLine: false,
     readOnly: readOnly,
-    fontSize: 10,
+    fontSize,
     theme: MonacoManager.getThemeName(),
     minimap: {
       enabled: !noMinimap,
