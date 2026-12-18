@@ -372,6 +372,19 @@ data:
     );
   });
 
+  test('subscriber receives resource-not-found for an unregistered CRD', async () => {
+    const options = { contextName: CONTEXT_NAME, resourceName: `widgets.missing-${randomUUID()}.example.com` };
+
+    for await (const update of client.watchResources(options, 20_000)) {
+      const missing = update.resources.find(resource => resource.status === 'resource-not-found');
+      if (!missing) continue;
+
+      playExpect(missing).toEqual({ ...options, items: [], status: 'resource-not-found' });
+      return;
+    }
+    throw new Error('Resource subscription closed before reporting resource-not-found');
+  });
+
   dashboardApiResourceWatchTests(kubeconfig, kubectl);
   dashboardApiPatchSubresourceTests();
   dashboardApiDeleteResourceTests();
