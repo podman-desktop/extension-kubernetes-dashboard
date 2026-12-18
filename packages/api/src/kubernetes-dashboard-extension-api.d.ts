@@ -119,6 +119,9 @@ export interface KubernetesObject {
   [key: string]: unknown;
 }
 
+/** Status reported when API discovery confirms the requested qualified resource is absent. */
+export type ResourceUpdateStatus = 'resource-not-found';
+
 /**
  * Resource items for a specific context and resource type.
  */
@@ -126,6 +129,11 @@ export interface ContextResourceItems {
   contextName?: string;
   resourceName: string;
   items: readonly KubernetesObject[];
+  /**
+   * Set to `resource-not-found` when discovery confirms the qualified resource
+   * is absent in this context. The subscription remains active.
+   */
+  status?: ResourceUpdateStatus;
 }
 
 /**

@@ -18,7 +18,11 @@
 
 import type { KubernetesListObject, KubernetesObject } from '@kubernetes/client-node';
 import { CustomObjectsApi } from '@kubernetes/client-node';
-import type { ApiGroupList, ApiResourceList } from '@podman-desktop/kubernetes-dashboard-extension-api';
+import type {
+  ApiGroupList,
+  ApiResourceList,
+  ResourceUpdateStatus,
+} from '@podman-desktop/kubernetes-dashboard-extension-api';
 
 import type { KubeConfigSingleContext } from '/@/types/kubeconfig-single-context.js';
 import type { ResourceInformerFactory } from './resource-factory.js';
@@ -42,7 +46,10 @@ interface DiscoveredResource {
 export class CustomResourceFactory implements ResourceInformerFactory {
   private constructor(private readonly resource: DiscoveredResource) {}
 
-  static async resolve(discovery: ApiDiscovery, resourceName: string): Promise<CustomResourceFactory | undefined> {
+  static async resolve(
+    discovery: ApiDiscovery,
+    resourceName: string,
+  ): Promise<CustomResourceFactory | ResourceUpdateStatus | undefined> {
     const separator = resourceName.indexOf('.');
     if (separator <= 0 || separator === resourceName.length - 1 || resourceName.includes('/')) {
       return undefined;
@@ -52,13 +59,14 @@ export class CustomResourceFactory implements ResourceInformerFactory {
     const { groups } = await discovery.getApiVersions();
     const group = groups.find(g => g.name === groupName);
     if (!group) {
-      return undefined;
+      return 'resource-not-found';
     }
     const versions = new Set([
       ...(group.preferredVersion ? [group.preferredVersion.version] : []),
       ...group.versions.map(v => v.version),
     ]);
     let discoveryError: unknown;
+    let resourceFound = false;
     for (const version of versions) {
       let resources: ApiResourceList;
       try {
@@ -67,21 +75,20 @@ export class CustomResourceFactory implements ResourceInformerFactory {
         discoveryError = error;
         continue;
       }
-      const resource = resources.resources.find(
-        r => r.name === plural && r.verbs.includes('list') && r.verbs.includes('watch'),
-      );
-      if (resource) {
-        return new CustomResourceFactory({
-          group: groupName,
-          version,
-          plural,
-          kind: resource.kind,
-          namespaced: resource.namespaced,
-        });
-      }
+      const resource = resources.resources.find(r => r.name === plural);
+      if (!resource) continue;
+      resourceFound = true;
+      if (!resource.verbs.includes('list') || !resource.verbs.includes('watch')) continue;
+      return new CustomResourceFactory({
+        group: groupName,
+        version,
+        plural,
+        kind: resource.kind,
+        namespaced: resource.namespaced,
+      });
     }
     if (discoveryError) throw discoveryError;
-    return undefined;
+    return resourceFound ? undefined : 'resource-not-found';
   }
 
   permissionRequest(namespace: string): ContextPermissionsRequest {

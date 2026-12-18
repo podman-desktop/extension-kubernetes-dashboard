@@ -112,6 +112,7 @@ import {
   ResourceCount,
   type ApiGroupList,
   type ApiResourceList,
+  type ResourceUpdateStatus,
 } from '@podman-desktop/kubernetes-dashboard-extension-api';
 import { TelemetryLoggerSymbol } from '/@/inject/symbol.js';
 import { KubernetesApiValidator } from './kubernetes-api-validator.js';
@@ -123,6 +124,7 @@ const LAZY_INFORMER_GRACE_PERIOD_MS = 30_000;
 
 interface DiscoveredWatch {
   checker?: ContextPermissionsChecker;
+  status?: ResourceUpdateStatus;
 }
 
 interface ReachableContext {
@@ -392,17 +394,23 @@ export class ContextsManager implements ContextsApi {
   // getResources returns the resources for the given contexts and resource name
   // if no context names are provided, the current context is used
   getResources(resourceName: string, contextName?: string): readonly KubernetesObject[] {
-    let requestContextName = contextName;
-    if (!requestContextName) {
-      const currentContextName = this.currentContext?.getKubeConfig().currentContext;
-      if (!currentContextName) {
-        return [];
-      }
-      requestContextName = currentContextName;
-    }
+    const requestContextName = this.resolveResourceContextName(contextName);
+    if (!requestContextName) return [];
 
     const cache = this.#objectCaches.get(requestContextName, resourceName);
     return cache?.list() ?? [];
+  }
+
+  getResourceUpdateStatus(resourceName: string, contextName?: string): ResourceUpdateStatus | undefined {
+    const requestContextName = this.resolveResourceContextName(contextName);
+    return requestContextName
+      ? this.#reachableContexts.get(requestContextName)?.watches.get(resourceName)?.status
+      : undefined;
+  }
+
+  private resolveResourceContextName(contextName: string | undefined): string | undefined {
+    if (contextName) return contextName;
+    return this.currentContext?.getKubeConfig().currentContext;
   }
 
   getResourceDetails(
@@ -580,8 +588,12 @@ export class ContextsManager implements ContextsApi {
     this.#informers.removeForContext(contextName);
     this.#objectCaches.removeForContext(contextName);
     this.#grantedPermissions.removeForContext(contextName);
+    const context = this.#reachableContexts.get(contextName);
     this.#reachableContexts.delete(contextName);
     this.clearGraceTimersForContext(contextName);
+    for (const [resourceName, watch] of context?.watches ?? []) {
+      if (watch.status) this.#onResourceUpdated.fire({ contextName, resourceName });
+    }
   }
 
   private discoverSubscribedResource(contextName: string, resourceName: string, context: ReachableContext): void {
@@ -606,13 +618,18 @@ export class ContextsManager implements ContextsApi {
       },
       resourceName,
     )
-      .then(async factory => {
-        if (!factory || !isCurrent()) return;
+      .then(async result => {
+        if (!result || !isCurrent()) return;
+        if (result === 'resource-not-found') {
+          watch.status = result;
+          this.#onResourceUpdated.fire({ contextName, resourceName });
+          return;
+        }
 
         const checker = new ContextPermissionsChecker(
           context.kubeConfig,
           contextName,
-          factory.permissionRequest(context.kubeConfig.getNamespace()),
+          result.permissionRequest(context.kubeConfig.getNamespace()),
         );
         watch.checker = checker;
         this.#permissionsCheckers.push(checker);
@@ -620,7 +637,7 @@ export class ContextsManager implements ContextsApi {
           if (!isCurrent()) return;
           this.onPermissionResult(event);
           if (event.permitted && isCurrent()) {
-            this.createAndStartInformer(contextName, resourceName, context.kubeConfig, factory);
+            this.createAndStartInformer(contextName, resourceName, context.kubeConfig, result);
           }
         });
         await checker.start();

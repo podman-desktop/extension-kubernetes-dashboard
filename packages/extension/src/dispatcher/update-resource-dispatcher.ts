@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2025 Red Hat, Inc.
+ * Copyright (C) 2025 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -33,11 +33,15 @@ export class UpdateResourceDispatcher
 
   getData(options: UpdateResourceOptions[]): UpdateResourceInfo {
     return {
-      resources: options.map(option => ({
-        items: this.manager.getResources(option.resourceName, option.contextName),
-        resourceName: option.resourceName,
-        contextName: option.contextName,
-      })),
+      resources: options.map(({ resourceName, contextName }) => {
+        const status = this.manager.getResourceUpdateStatus(resourceName, contextName);
+        return {
+          items: this.manager.getResources(resourceName, contextName),
+          resourceName,
+          contextName,
+          ...(status ? { status } : {}),
+        };
+      }),
     };
   }
 }

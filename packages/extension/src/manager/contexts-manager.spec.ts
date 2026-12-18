@@ -42,6 +42,7 @@ import {
 } from './context-permissions-checker.js';
 import { ApiResourceError, ContextsManager } from './contexts-manager.js';
 import { KubernetesApiValidator } from './kubernetes-api-validator.js';
+import { UpdateResourceDispatcher } from '/@/dispatcher/update-resource-dispatcher';
 import { CustomResourceFactory } from '/@/resources/custom-resource-factory.js';
 import { KubeConfigSingleContext } from '/@/types/kubeconfig-single-context.js';
 import type { ResourceFactory } from '/@/resources/resource-factory.js';
@@ -3049,10 +3050,41 @@ describe('discovered resource subscriptions', () => {
     expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
   });
 
+  test('publishes a missing resource status for its context and clears it when monitoring restarts', async () => {
+    vi.mocked(CustomResourceFactory.resolve).mockResolvedValueOnce('resource-not-found');
+    const dispatcher = new UpdateResourceDispatcher(manager);
+    const options = { contextName, resourceName };
+    const otherContext = { contextName: 'context2', resourceName };
+    const snapshots = vi.fn();
+    manager.onResourceUpdated(() => snapshots(dispatcher.getData([options, otherContext])));
+
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snapshots).toHaveBeenCalledExactlyOnceWith({
+      resources: [
+        { ...options, items: [], status: 'resource-not-found' },
+        { ...otherContext, items: [] },
+      ],
+    });
+    expect(ContextPermissionsChecker).not.toHaveBeenCalled();
+
+    await connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snapshots).toHaveBeenLastCalledWith({
+      resources: [
+        { ...options, items: [] },
+        { ...otherContext, items: [] },
+      ],
+    });
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
   test('a new subscriber retries after discovery fails', async () => {
     vi.mocked(CustomResourceFactory.resolve).mockRejectedValueOnce(new Error('temporary discovery error'));
     manager.subscribeToResource(contextName, resourceName, 'one');
     await vi.advanceTimersByTimeAsync(0);
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBeUndefined();
 
     manager.subscribeToResource(contextName, resourceName, 'two');
     await vi.advanceTimersByTimeAsync(0);
@@ -3115,6 +3147,23 @@ describe('discovered resource subscriptions', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(ContextPermissionsChecker).toHaveBeenCalledTimes(checkCount);
     expect(createInformer).not.toHaveBeenCalled();
+  });
+
+  test('discards a late missing result after the last subscriber leaves', async () => {
+    let resolveDiscovery!: (value: 'resource-not-found') => void;
+    const pending = new Promise<'resource-not-found'>(resolve => {
+      resolveDiscovery = resolve;
+    });
+    vi.mocked(CustomResourceFactory.resolve).mockReturnValueOnce(pending);
+    const listener = vi.fn();
+    manager.onResourceUpdated(listener);
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    manager.unsubscribeFromResource(contextName, resourceName, 'one');
+
+    resolveDiscovery('resource-not-found');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBeUndefined();
   });
 
   test('last disposal invalidates a pending permission decision', async () => {
