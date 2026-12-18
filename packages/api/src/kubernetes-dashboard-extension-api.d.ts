@@ -132,6 +132,7 @@ export interface ContextResourceItems {
   /**
    * Set to `resource-not-found` when discovery confirms the qualified resource
    * is absent in this context. The subscription remains active.
+   * A later subscription for the same resource and context retries discovery.
    */
   status?: ResourceUpdateStatus;
 }
