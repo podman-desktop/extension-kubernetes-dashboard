@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { expect as playExpect, test } from '@podman-desktop/tests-playwright';
 
-import { clearExecCalls, getExecCalls, patchPodStatus } from '/@/utility/fake-kubelet';
+import { getExecCalls, patchPodStatus } from '/@/utility/fake-kubelet';
 
 import { KubernetesResources } from './model/core/types';
 import { KubernetesBar } from './model/pages/navigation';
@@ -96,7 +96,6 @@ export function podTerminalTests(): void {
   test('echoes input and restores the default terminal session after leaving the tab', async () => {
     createPod(pod, ['main']);
     await patchPodStatus(pod, NAMESPACE, ['main']);
-    await clearExecCalls(NAMESPACE, pod, 'main');
     await openTerminal();
 
     await playExpect(output).toContainText('Connected');
@@ -115,8 +114,6 @@ export function podTerminalTests(): void {
   test('uses pod and container annotations and keeps container output separate', async () => {
     createPod(pod, ['main', 'sidecar'], { [SHELL]: '/bin/ash -l', [`${SHELL}.sidecar`]: 'psql -U "report user" ""' });
     await patchPodStatus(pod, NAMESPACE, ['main', 'sidecar']);
-    await clearExecCalls(NAMESPACE, pod, 'main');
-    await clearExecCalls(NAMESPACE, pod, 'sidecar');
     await openTerminal();
 
     const containerPicker = webview.getByLabel('Select container', { exact: true });
@@ -140,7 +137,6 @@ export function podTerminalTests(): void {
   test('uses the default command when a container override is malformed', async () => {
     createPod(pod, ['main'], { [SHELL]: '/bin/ash -l', [`${SHELL}.main`]: 'bash -c "unclosed' });
     await patchPodStatus(pod, NAMESPACE, ['main']);
-    await clearExecCalls(NAMESPACE, pod, 'main');
     await openTerminal();
 
     await playExpect(output).toContainText('Connected');
@@ -150,7 +146,6 @@ export function podTerminalTests(): void {
   test('keeps the session usable after the webview is resized', async ({ page }) => {
     createPod(pod, ['main']);
     await patchPodStatus(pod, NAMESPACE, ['main']);
-    await clearExecCalls(NAMESPACE, pod, 'main');
     await openTerminal();
     await expectEcho(webview, output, 'before resize');
 
@@ -180,7 +175,6 @@ export function podTerminalTests(): void {
 
   test('shows the empty state when no container is running', async () => {
     createPod(pod, ['main']);
-    await clearExecCalls(NAMESPACE, pod, 'main');
     await openTerminal();
 
     await playExpect(webview.getByText('No container running', { exact: true })).toBeVisible();

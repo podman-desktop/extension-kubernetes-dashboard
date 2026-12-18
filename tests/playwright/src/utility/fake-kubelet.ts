@@ -83,26 +83,13 @@ interface ExecCall {
   tty: boolean;
 }
 
-async function requestExecCalls(
-  namespace: string,
-  pod: string,
-  container: string,
-  method: 'GET' | 'DELETE',
-): Promise<Response> {
-  const url = `${FAKE_KUBELET_MANAGEMENT_URL}/exec-calls/${namespace}/${pod}/${container}`;
-  const response = await fetch(url, { method, signal: AbortSignal.timeout(5_000) });
-  if (!response.ok) {
-    throw new Error(`${method} ${url} returned ${response.status}: ${await response.text()}`);
-  }
-  return response;
-}
-
 export async function getExecCalls(namespace: string, pod: string, container: string): Promise<ExecCall[]> {
-  return (await requestExecCalls(namespace, pod, container, 'GET')).json();
-}
-
-export async function clearExecCalls(namespace: string, pod: string, container: string): Promise<void> {
-  await requestExecCalls(namespace, pod, container, 'DELETE');
+  const url = `${FAKE_KUBELET_MANAGEMENT_URL}/exec-calls/${namespace}/${pod}/${container}`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) {
+    throw new Error(`GET ${url} returned ${response.status}: ${await response.text()}`);
+  }
+  return response.json();
 }
 
 function postLog(namespace: string, pod: string, container: string, line: string): Promise<void> {
