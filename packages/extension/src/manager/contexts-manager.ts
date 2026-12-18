@@ -625,7 +625,12 @@ export class ContextsManager implements ContextsApi {
         });
         await checker.start();
       })
-      .catch((error: unknown) => console.warn(`Unable to watch ${resourceName} on ${contextName}`, error));
+      .catch((error: unknown) => {
+        if (isCurrent()) {
+          this.forgetDiscoveredWatch(contextName, resourceName);
+        }
+        console.warn(`Unable to watch ${resourceName} on ${contextName}`, error);
+      });
   }
 
   private forgetDiscoveredWatch(contextName: string, resourceName: string): void {
