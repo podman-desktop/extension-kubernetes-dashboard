@@ -35,16 +35,26 @@ export async function handleWebview(runner: Runner, page: Page, navigationBar: N
 
   const webView = page.getByRole('document', { name: PAGE_BODY_LABEL });
   await playExpect(webView).toBeVisible();
-  await new Promise(resolve => setTimeout(resolve, 1_000));
-  const [mainPage, webViewPage] = runner.getWindows();
-  await mainPage.evaluate(() => {
-    const element = document.querySelector('webview');
-    if (element) {
-      (element as HTMLElement).focus();
-    } else {
-      console.log(`element is null`);
-    }
-  });
+  const src = await webView.getAttribute('src');
+  if (!src) {
+    throw new Error('The Kubernetes webview has no source URL');
+  }
+  const webViewOrigin = new URL(src).origin;
 
-  return [mainPage, webViewPage];
+  let webViewPage: Page | undefined;
+  await playExpect
+    .poll(
+      () => {
+        webViewPage = runner.getWindows().find(window => URL.parse(window.url())?.origin === webViewOrigin);
+        return webViewPage !== undefined;
+      },
+      { message: 'Wait for Playwright to attach to the Kubernetes webview', timeout: 15_000 },
+    )
+    .toBe(true);
+  if (!webViewPage) {
+    throw new Error('Playwright did not attach to the Kubernetes webview');
+  }
+
+  await webView.focus();
+  return [page, webViewPage];
 }
