@@ -1221,6 +1221,9 @@ webhooks:
       - v1
     clientConfig:
       url: https://example.com/mutate
+    objectSelector:
+      matchLabels:
+        e2e.podman-desktop.io/webhook-fixture: 'true'
     rules:
       - apiGroups:
           - ''
@@ -1244,6 +1247,9 @@ webhooks:
       - v1
     clientConfig:
       url: https://example.com/validate
+    objectSelector:
+      matchLabels:
+        e2e.podman-desktop.io/webhook-fixture: 'true'
     rules:
       - apiGroups:
           - ''

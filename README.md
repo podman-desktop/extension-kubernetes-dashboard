@@ -255,7 +255,7 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 Install envtest tools:
 
 ```sh
-go install github.com/feloy/envtest-start@v0.3.0
+go install github.com/feloy/envtest-start@v0.5.0
 go install sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.24
 ```
 
