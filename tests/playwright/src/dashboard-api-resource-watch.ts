@@ -155,6 +155,9 @@ export function dashboardApiResourceWatchTests(
     } finally {
       try {
         await preferencesPage.kubePathInput.fill(previousKubeconfig);
+        await playExpect
+          .poll(() => preferencesPage.getStoredPreferenceValue('kubernetes.Kubeconfig'))
+          .toBe(previousKubeconfig);
         await kubectl(['delete', 'crd', resourceName, '--ignore-not-found', '--wait=false']);
       } finally {
         if (cluster.pid && typeof cluster.exitCode !== 'number' && !cluster.signalCode) {
