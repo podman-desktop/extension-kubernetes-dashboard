@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2025 Red Hat, Inc.
+ * Copyright (C) 2025 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,9 +21,11 @@ import PodTerminal from './PodTerminal.svelte';
 import { RemoteMocks } from '/@/tests/remote-mocks';
 import {
   API_POD_TERMINALS,
+  API_SYSTEM,
   type PodTerminalsApi,
   type PodTerminalChunk,
   type IDisposable,
+  type SystemApi,
 } from '@kubernetes-dashboard/channels';
 import { StreamsMocks } from '/@/tests/stream-mocks';
 import { Terminal } from '@xterm/xterm';
@@ -46,6 +48,15 @@ const streamPodTerminalsMock = new FakeStreamObject<PodTerminalChunk, void>();
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(Terminal).mockImplementation(function (this: Terminal, options) {
+    Object.defineProperty(this, 'options', {
+      value: { ...options },
+      writable: true,
+      configurable: true,
+    });
+
+    return this;
+  });
   Terminal.prototype.loadAddon = vi.fn();
   Terminal.prototype.open = vi.fn();
   Terminal.prototype.dispose = vi.fn();
@@ -58,6 +69,9 @@ beforeEach(() => {
   streamMocks.mock<PodTerminalChunk, void>('streamPodTerminals', streamPodTerminalsMock);
 
   remoteMocks.reset();
+  remoteMocks.mock(API_SYSTEM, {
+    getTerminalFontSize: vi.fn().mockResolvedValue(10),
+  } as unknown as SystemApi);
   remoteMocks.mock(API_POD_TERMINALS, {
     getState: vi.fn(),
     startTerminal: vi.fn(),
@@ -67,6 +81,15 @@ beforeEach(() => {
   } as unknown as PodTerminalsApi);
   vi.mocked(remoteMocks.get(API_POD_TERMINALS).saveState).mockResolvedValue(undefined);
 });
+
+function getCreatedTerminal(): Terminal {
+  const instance = vi.mocked(Terminal).mock.instances[0];
+
+  expect(instance).toBeDefined();
+
+  return instance;
+}
+
 test('PodTerminal writes data to ther terminal when it receives it from the stream, and saves the terminal screen', async () => {
   const pod = {
     metadata: {
@@ -165,4 +188,145 @@ test('PodTerminal calls resizeTerminal initially then when resized', async () =>
   });
   resizeCb();
   expect(remoteMocks.get(API_POD_TERMINALS).resizeTerminal).toHaveBeenCalledWith('pod1', 'ns1', 'container1', 120, 20);
+});
+
+test('PodTerminal uses the configured terminal font size', async () => {
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockResolvedValue(20);
+
+  const pod = {
+    metadata: {
+      name: 'pod1',
+      namespace: 'ns1',
+    },
+  };
+
+  render(PodTerminal, {
+    props: {
+      object: pod,
+      containerName: 'container1',
+    },
+  });
+
+  await vi.waitFor(() => {
+    expect(getCreatedTerminal().options.fontSize).toBe(20);
+  });
+});
+
+test('PodTerminal keeps the default font size when the preference request fails', async () => {
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockRejectedValue(new Error('Configuration unavailable'));
+
+  const pod = {
+    metadata: {
+      name: 'pod1',
+      namespace: 'ns1',
+    },
+  };
+
+  render(PodTerminal, {
+    props: {
+      object: pod,
+      containerName: 'container1',
+    },
+  });
+
+  await vi.waitFor(() => {
+    expect(remoteMocks.get(API_SYSTEM).getTerminalFontSize).toHaveBeenCalledOnce();
+  });
+
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  expect(getCreatedTerminal().options.fontSize).toBe(10);
+  expect(getCreatedTerminal().open).toHaveBeenCalled();
+});
+
+test('PodTerminal initializes before the font size arrives and resizes after it changes', async () => {
+  const { promise, resolve } = Promise.withResolvers<number>();
+
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockReturnValue(promise);
+
+  const pod = {
+    metadata: {
+      name: 'pod1',
+      namespace: 'ns1',
+    },
+  };
+
+  render(PodTerminal, {
+    props: {
+      object: pod,
+      containerName: 'container1',
+    },
+  });
+
+  await vi.waitFor(() => {
+    expect(getCreatedTerminal().open).toHaveBeenCalledOnce();
+    expect(remoteMocks.get(API_SYSTEM).getTerminalFontSize).toHaveBeenCalledOnce();
+  });
+
+  expect(getCreatedTerminal().options.fontSize).toBe(10);
+
+  vi.mocked(remoteMocks.get(API_POD_TERMINALS).resizeTerminal).mockClear();
+
+  vi.mocked(FitAddon.prototype.fit).mockImplementation(() => {
+    Object.defineProperty(Terminal.prototype, 'rows', {
+      value: 15,
+      configurable: true,
+    });
+
+    Object.defineProperty(Terminal.prototype, 'cols', {
+      value: 66,
+      configurable: true,
+    });
+  });
+
+  resolve(20);
+
+  await vi.waitFor(() => {
+    expect(getCreatedTerminal().options.fontSize).toBe(20);
+
+    expect(remoteMocks.get(API_POD_TERMINALS).resizeTerminal).toHaveBeenCalledWith('pod1', 'ns1', 'container1', 66, 15);
+  });
+});
+
+test('PodTerminal does not update the font size after destruction', async () => {
+  const { promise, resolve } = Promise.withResolvers<number>();
+
+  vi.mocked(remoteMocks.get(API_SYSTEM).getTerminalFontSize).mockReturnValue(promise);
+
+  const pod = {
+    metadata: {
+      name: 'pod1',
+      namespace: 'ns1',
+    },
+  };
+
+  const { unmount } = render(PodTerminal, {
+    props: {
+      object: pod,
+      containerName: 'container1',
+    },
+  });
+
+  await vi.waitFor(() => {
+    expect(remoteMocks.get(API_SYSTEM).getTerminalFontSize).toHaveBeenCalledOnce();
+  });
+
+  const instance = getCreatedTerminal();
+
+  // Allow initialization to register its cleanup handle.
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  unmount();
+
+  expect(instance.dispose).toHaveBeenCalled();
+
+  vi.mocked(remoteMocks.get(API_POD_TERMINALS).resizeTerminal).mockClear();
+
+  resolve(20);
+
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  expect(instance.options.fontSize).toBe(10);
+
+  expect(remoteMocks.get(API_POD_TERMINALS).resizeTerminal).not.toHaveBeenCalled();
 });

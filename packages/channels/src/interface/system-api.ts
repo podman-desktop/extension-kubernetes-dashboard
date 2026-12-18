@@ -23,4 +23,6 @@ export interface SystemApi {
   clipboardWriteText(text: string): Promise<void>;
   getFreePort(startPort: number): Promise<number>;
   getPlatformName(): Promise<string>;
+  getTerminalFontSize(): Promise<number>;
+  getEditorFontSize(): Promise<number>;
 }

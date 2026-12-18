@@ -38,4 +38,12 @@ export class SystemApiImpl implements SystemApi {
   async getPlatformName(): Promise<string> {
     return os.platform();
   }
+
+  async getTerminalFontSize(): Promise<number> {
+    return podmanDesktopApi.configuration.getConfiguration('terminal').get<number>('integrated.fontSize') ?? 10;
+  }
+
+  async getEditorFontSize(): Promise<number> {
+    return podmanDesktopApi.configuration.getConfiguration('editor').get<number>('integrated.fontSize') ?? 10;
+  }
 }

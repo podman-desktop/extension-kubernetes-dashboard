@@ -8,7 +8,7 @@ import { getTerminalTheme } from '/@/component/terminal/terminal-theme';
 import { FitAddon } from '@xterm/addon-fit';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import { Remote } from '/@/remote/remote';
-import { API_POD_TERMINALS } from '@kubernetes-dashboard/channels';
+import { API_POD_TERMINALS, API_SYSTEM } from '@kubernetes-dashboard/channels';
 
 interface Props {
   object: V1Pod;
@@ -19,8 +19,10 @@ let { object, containerName }: Props = $props();
 const streams = getContext<Streams>(Streams);
 const remote = getContext<Remote>(Remote);
 const podTerminalsApi = remote.getProxy(API_POD_TERMINALS);
+const systemApi = remote.getProxy(API_SYSTEM);
 
 let disposables: IDisposable[] = [];
+let destroyed = false;
 
 let terminalXtermDiv: HTMLElement = document.createElement('div');
 let shellTerminal: Terminal;
@@ -32,7 +34,18 @@ onMount(async () => {
   const namespace = object.metadata?.namespace ?? '';
   const savedState = await podTerminalsApi.getState(podName, namespace, containerName);
 
-  disposables.push(await initializeNewTerminal(terminalXtermDiv, podName, namespace, containerName));
+  if (destroyed) {
+    return;
+  }
+
+  const disposable = await initializeNewTerminal(terminalXtermDiv, podName, namespace, containerName);
+
+  if (destroyed) {
+    disposable.dispose();
+    return;
+  }
+
+  disposables.push(disposable);
 
   if (savedState) {
     shellTerminal.write(savedState);
@@ -87,6 +100,23 @@ async function initializeNewTerminal(
   window.addEventListener('resize', onResize);
   await resize();
 
+  if (!destroyed) {
+    systemApi
+      .getTerminalFontSize()
+      .catch(() => 10)
+      .then(async configuredFontSize => {
+        if (destroyed) {
+          return;
+        }
+
+        if (shellTerminal.options.fontSize !== configuredFontSize) {
+          shellTerminal.options.fontSize = configuredFontSize;
+          await resize();
+        }
+      })
+      .catch(console.error);
+  }
+
   return {
     dispose: () => {
       const terminalContent = serializeAddon.serialize();
@@ -100,6 +130,7 @@ async function initializeNewTerminal(
 }
 
 onDestroy(() => {
+  destroyed = true;
   disposables.forEach(disposable => disposable.dispose());
   disposables = [];
 });
