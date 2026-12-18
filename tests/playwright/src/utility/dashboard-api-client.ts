@@ -17,8 +17,6 @@
  ***********************************************************************/
 
 import { readFile } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
-import { Readable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -199,20 +197,25 @@ export class DashboardApiClient {
   }
 
   async *watchResources(options: ResourceUpdateOptions): AsyncGenerator<ResourceUpdateInfo> {
-    const controller = new AbortController();
-    try {
-      const response = await fetch(new URL('/subscriptions/watch', this.baseUrl), {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(options),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
-      });
-      if (!response.ok || !response.body) throw new Error(`Resource watch failed: HTTP ${response.status}`);
-      const lines = createInterface({ input: Readable.from(response.body), crlfDelay: Infinity });
-      for await (const line of lines) yield JSON.parse(line) as ResourceUpdateInfo;
-    } finally {
-      controller.abort();
+    const response = await fetch(new URL('/subscriptions/watch', this.baseUrl), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(options),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      throw new Error(`Resource watch failed: HTTP ${response.status}`);
     }
+
+    // Leaving this loop cancels the response body, including when the consumer returns after an update.
+    let partialLine = '';
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      const lines = (partialLine + chunk).split('\n');
+      partialLine = lines.pop() ?? '';
+      for (const line of lines) yield JSON.parse(line) as ResourceUpdateInfo;
+    }
+    if (partialLine) yield JSON.parse(partialLine) as ResourceUpdateInfo;
   }
 
   nextResourceUpdate(options: ResourceUpdateOptions, timeoutMs?: number): Promise<ResourceUpdateInfo> {
