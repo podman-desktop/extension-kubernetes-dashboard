@@ -1221,6 +1221,10 @@ webhooks:
       - v1
     clientConfig:
       url: https://example.com/mutate
+    # The UI fixture has no webhook server. Keep it out of ordinary Pod admission.
+    namespaceSelector:
+      matchLabels:
+        dashboard-e2e-webhooks: enabled
     rules:
       - apiGroups:
           - ''
@@ -1244,6 +1248,9 @@ webhooks:
       - v1
     clientConfig:
       url: https://example.com/validate
+    namespaceSelector:
+      matchLabels:
+        dashboard-e2e-webhooks: enabled
     rules:
       - apiGroups:
           - ''
