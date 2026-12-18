@@ -95,7 +95,10 @@ export interface ResourcesCountInfo {
  */
 export interface ResourceUpdateOptions {
   /**
-   * The resource name to subscribe to (e.g., 'pods', 'deployments', 'services').
+   * A built-in name such as `pods`, or a qualified `<plural>.<group>` such as
+   * `catalogsources.operators.coreos.com`. Qualified names select a top-level resource
+   * supporting list and watch on the subscribed context. Namespaced resources follow
+   * that context's namespace. Updates identify the full list by the requested name.
    */
   resourceName: string;
   /**

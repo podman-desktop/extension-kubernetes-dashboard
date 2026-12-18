@@ -17,6 +17,8 @@
  ***********************************************************************/
 
 import { readFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -194,6 +196,23 @@ export class DashboardApiClient {
 
   nextResourcesCount(timeoutMs?: number): Promise<ResourcesCountInfo> {
     return this.nextSubscriptionEvent('resources-count', undefined, timeoutMs);
+  }
+
+  async *watchResources(options: ResourceUpdateOptions): AsyncGenerator<ResourceUpdateInfo> {
+    const controller = new AbortController();
+    try {
+      const response = await fetch(new URL('/subscriptions/watch', this.baseUrl), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(options),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
+      });
+      if (!response.ok || !response.body) throw new Error(`Resource watch failed: HTTP ${response.status}`);
+      const lines = createInterface({ input: Readable.from(response.body), crlfDelay: Infinity });
+      for await (const line of lines) yield JSON.parse(line) as ResourceUpdateInfo;
+    } finally {
+      controller.abort();
+    }
   }
 
   nextResourceUpdate(options: ResourceUpdateOptions, timeoutMs?: number): Promise<ResourceUpdateInfo> {
