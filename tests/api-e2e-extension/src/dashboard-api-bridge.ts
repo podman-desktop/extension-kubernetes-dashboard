@@ -28,6 +28,7 @@ import type {
   KubernetesDashboardSubscriber,
   ResourcesCountInfo,
   ResourceUpdateInfo,
+  ResourceUpdateOptions,
 } from '@podman-desktop/kubernetes-dashboard-extension-api';
 import { extensions, type Disposable } from '@podman-desktop/api';
 
@@ -120,6 +121,9 @@ export class DashboardApiBridge implements Disposable {
       case 'POST /resources/patch':
         await this.handlePatchResources(request, response);
         break;
+      case 'POST /subscriptions/watch':
+        await this.handleResourceWatch(request, response);
+        break;
       case 'POST /subscriptions/next':
         await this.handleNextSubscription(request, response);
         break;
@@ -155,6 +159,23 @@ export class DashboardApiBridge implements Disposable {
     }
     await this.requireDashboardApi().contexts.connect(body.contextName, body.options);
     this.sendSuccess(response, undefined);
+  }
+
+  private async handleResourceWatch(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const options = await this.readJson<ResourceUpdateOptions>(request);
+    if (!options.resourceName) throw new HttpError('resourceName is required', 400);
+    const subscriber = this.requireDashboardApi().getSubscriber();
+    response.setHeader('Content-Type', 'application/x-ndjson');
+    response.once('close', () => subscriber.dispose());
+    const registration = subscriber.onResourceUpdate(options, update => {
+      response.write(`${JSON.stringify(update)}\n`);
+    });
+    const timer = setTimeout(() => response.end(), 60_000);
+    response.once('close', () => {
+      clearTimeout(timer);
+      registration.dispose();
+    });
+    response.flushHeaders();
   }
 
   private async handleNextSubscription(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -341,5 +362,6 @@ export class DashboardApiBridge implements Disposable {
     }
     this.#disposed = true;
     this.#server.close();
+    this.#server.closeAllConnections();
   }
 }
