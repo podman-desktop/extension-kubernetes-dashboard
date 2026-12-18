@@ -3049,20 +3049,27 @@ describe('discovered resource subscriptions', () => {
     expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
   });
 
-  test.each(['discovery', 'authorization'])('a new subscriber retries after %s fails', async stage => {
-    const error = new Error('temporary API error');
-    if (stage === 'discovery') {
-      vi.mocked(CustomResourceFactory.resolve).mockRejectedValueOnce(error);
-    } else {
-      vi.mocked(ContextPermissionsChecker.prototype.start).mockRejectedValueOnce(error);
-    }
+  test('a new subscriber retries after discovery fails', async () => {
+    vi.mocked(CustomResourceFactory.resolve).mockRejectedValueOnce(new Error('temporary discovery error'));
     manager.subscribeToResource(contextName, resourceName, 'one');
     await vi.advanceTimersByTimeAsync(0);
-    expect(ContextPermissionsChecker.prototype.dispose).toHaveBeenCalledTimes(stage === 'authorization' ? 1 : 0);
 
     manager.subscribeToResource(contextName, resourceName, 'two');
     await vi.advanceTimersByTimeAsync(0);
     expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test('a failed permission checker is disposed and a new subscriber retries authorization', async () => {
+    vi.mocked(ContextPermissionsChecker.prototype.start).mockRejectedValueOnce(new Error('temporary API error'));
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ContextPermissionsChecker.prototype.dispose).toHaveBeenCalledOnce();
+
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ContextPermissionsChecker.prototype.start).toHaveBeenCalledTimes(2);
     permissionResult()(true);
     expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
   });
