@@ -47,7 +47,7 @@ function createPod(pod: string, containers: string[], annotations?: Record<strin
 async function expectExec(pod: string, container: string, command: string[]): Promise<void> {
   await playExpect
     .poll(() => getExecCalls(NAMESPACE, pod, container), { message: `Exec calls for ${pod}/${container}` })
-    .toEqual([{ namespace: NAMESPACE, pod, container, command, tty: true }]);
+    .toMatchObject([{ namespace: NAMESPACE, pod, container, command, tty: true }]);
 }
 
 export function podTerminalTests(): void {
@@ -122,7 +122,7 @@ export function podTerminalTests(): void {
     await expectExec(pod, 'main', DEFAULT_COMMAND);
   });
 
-  test('keeps the session usable after the webview is resized', async ({ page }) => {
+  test('forwards the new terminal size and keeps the session usable after resize', async ({ page }) => {
     createPod(pod, ['main']);
     await patchPodStatus(pod, NAMESPACE, ['main']);
     await terminal.openTerminal(pod);
@@ -131,6 +131,12 @@ export function podTerminalTests(): void {
     const frame = page.getByRole('document', { name: 'Webview Kubernetes' });
     const style = await frame.getAttribute('style');
     const initialRows = await terminal.rows.count();
+    const getReportedRows = async (): Promise<number | undefined> => {
+      const [call] = await getExecCalls(NAMESPACE, pod, 'main');
+      return call?.terminalSize?.height;
+    };
+    await playExpect.poll(getReportedRows, { message: 'Rows reported by the kubelet before resize' }).toBe(initialRows);
+
     try {
       await frame.evaluate(element => {
         const frame = element as HTMLElement;
@@ -138,6 +144,10 @@ export function podTerminalTests(): void {
         frame.style.setProperty('flex', 'none', 'important');
       });
       await playExpect.poll(() => terminal.rows.count()).toBeLessThan(initialRows);
+      const resizedRows = await terminal.rows.count();
+      await playExpect
+        .poll(getReportedRows, { message: 'Rows reported by the kubelet after resize' })
+        .toBe(resizedRows);
       await terminal.expectEcho('after resize');
       await expectExec(pod, 'main', DEFAULT_COMMAND);
     } finally {
