@@ -81,6 +81,7 @@ interface ExecCall {
   container: string;
   command: string[];
   tty: boolean;
+  terminalSize?: { width: number; height: number };
 }
 
 export async function getExecCalls(namespace: string, pod: string, container: string): Promise<ExecCall[]> {
