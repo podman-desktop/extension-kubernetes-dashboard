@@ -3049,6 +3049,42 @@ describe('discovered resource subscriptions', () => {
     expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
   });
 
+  test.each(['discovery', 'authorization'])('a new subscriber retries after %s fails', async stage => {
+    const error = new Error('temporary API error');
+    if (stage === 'discovery') {
+      vi.mocked(CustomResourceFactory.resolve).mockRejectedValueOnce(error);
+    } else {
+      vi.mocked(ContextPermissionsChecker.prototype.start).mockRejectedValueOnce(error);
+    }
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ContextPermissionsChecker.prototype.dispose).toHaveBeenCalledTimes(stage === 'authorization' ? 1 : 0);
+
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test('a late discovery failure preserves the replacement watch', async () => {
+    let rejectDiscovery!: (error: Error) => void;
+    const pending = new Promise<CustomResourceFactory>((_resolve, reject) => {
+      rejectDiscovery = reject;
+    });
+    vi.mocked(CustomResourceFactory.resolve).mockReturnValueOnce(pending);
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    manager.unsubscribeFromResource(contextName, resourceName, 'one');
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    const grantReplacement = permissionResult();
+
+    rejectDiscovery(new Error('obsolete discovery failed'));
+    await vi.advanceTimersByTimeAsync(0);
+    grantReplacement(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
   test.each([
     { name: 'context replacement', replace: (): Promise<void> => connect() },
     {
