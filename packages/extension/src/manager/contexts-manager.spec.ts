@@ -3080,6 +3080,32 @@ describe('discovered resource subscriptions', () => {
     expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
   });
 
+  test.each([
+    { registration: 'same subscriber', subscriptionId: 'remaining' },
+    { registration: 'separate subscriber', subscriptionId: 'returning' },
+  ])('retries a confirmed miss from the $registration while another listener remains', async ({ subscriptionId }) => {
+    vi.mocked(CustomResourceFactory.resolve).mockResolvedValueOnce('resource-not-found');
+    manager.subscribeToResource(contextName, resourceName, 'first');
+    manager.subscribeToResource(contextName, resourceName, 'remaining');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBe('resource-not-found');
+
+    manager.unsubscribeFromResource(contextName, resourceName, 'first');
+    const onUpdate = vi.fn();
+    manager.onResourceUpdated(onUpdate);
+    manager.subscribeToResource(contextName, resourceName, subscriptionId);
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    manager.subscribeToResource(contextName, resourceName, 'another');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBeUndefined();
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ contextName, resourceName });
+    expect(ContextPermissionsChecker).toHaveBeenCalledOnce();
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
   test('a new subscriber retries after discovery fails', async () => {
     vi.mocked(CustomResourceFactory.resolve).mockRejectedValueOnce(new Error('temporary discovery error'));
     manager.subscribeToResource(contextName, resourceName, 'one');

@@ -670,9 +670,10 @@ export class ContextsManager implements ContextsApi {
   }
 
   private discoverSubscribedResource(contextName: string, resourceName: string, context: ReachableContext): void {
+    const previousWatch = context.watches.get(resourceName);
     if (
       !resourceName.includes('.') ||
-      context.watches.has(resourceName) ||
+      (previousWatch && previousWatch.status !== 'resource-not-found') ||
       (context.options?.resources && !context.options.resources.includes(resourceName))
     ) {
       return;
@@ -721,6 +722,10 @@ export class ContextsManager implements ContextsApi {
         }
         console.warn(`Unable to watch ${resourceName} on ${contextName}`, error);
       });
+
+    if (previousWatch?.status === 'resource-not-found') {
+      this.#onResourceUpdated.fire({ contextName, resourceName });
+    }
   }
 
   private forgetDiscoveredWatch(contextName: string, resourceName: string): void {
