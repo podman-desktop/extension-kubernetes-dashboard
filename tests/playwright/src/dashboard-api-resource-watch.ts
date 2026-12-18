@@ -28,6 +28,8 @@ import { expect as playExpect, PreferencesPage, test } from '@podman-desktop/tes
 import { DashboardApiClient } from './utility/dashboard-api-client';
 import { expectKubernetesContext } from './utility/kubernetes';
 
+const CRD_RESOURCE_NAME = 'customresourcedefinitions.apiextensions.k8s.io';
+
 interface SingleContextConfig {
   clusters: { cluster: object }[];
   users: { user: object }[];
@@ -35,6 +37,7 @@ interface SingleContextConfig {
 
 export function dashboardApiResourceWatchTests(
   envtestKubeconfig: string,
+  contextName: string,
   kubectl: (args: string[], input?: string, configPath?: string) => Promise<string>,
 ): void {
   async function contextEntries(
@@ -78,6 +81,69 @@ export function dashboardApiResourceWatchTests(
       file,
     );
   }
+
+  test('reports resource-not-found and discovers the resource after watching its CRD', async () => {
+    test.setTimeout(120_000);
+    const client = await DashboardApiClient.create();
+    const group = `watch-${randomUUID()}.example.com`;
+    const resourceName = `widgets.${group}`;
+    const options = { contextName, resourceName };
+    const widgetName = 'installed-widget';
+
+    try {
+      await test.step('Receive the missing-resource status and unsubscribe', async () => {
+        for await (const update of client.watchResources(options, 20_000)) {
+          const missing = update.resources.find(resource => resource.status === 'resource-not-found');
+          if (!missing) continue;
+
+          playExpect(missing).toEqual({ ...options, items: [], status: 'resource-not-found' });
+          return;
+        }
+        throw new Error('Resource subscription closed before reporting resource-not-found');
+      });
+
+      await test.step('Subscribe to CRDs and observe the new definition become established', async () => {
+        const updates = client.watchResources({ contextName, resourceName: CRD_RESOURCE_NAME });
+        try {
+          const initial = await updates.next();
+          playExpect(initial.done).toBe(false);
+          await installWidget(envtestKubeconfig, group, 'v1', widgetName);
+
+          for await (const update of updates) {
+            const definitions = update.resources.find(
+              resource => resource.contextName === contextName && resource.resourceName === CRD_RESOURCE_NAME,
+            );
+            const crd = definitions?.items.find(item => item.metadata?.name === resourceName);
+            const status = crd?.status as { conditions?: { type: string; status: string }[] } | undefined;
+            if (
+              status?.conditions?.some(condition => condition.type === 'Established' && condition.status === 'True')
+            ) {
+              return;
+            }
+          }
+          throw new Error('CRD subscription closed before reporting the established definition');
+        } finally {
+          await updates.return(undefined);
+        }
+      });
+
+      await test.step('Subscribe to the resource again and receive the installed object', async () => {
+        for await (const update of client.watchResources(options, 20_000)) {
+          const resource = update.resources.find(
+            entry => entry.contextName === contextName && entry.resourceName === resourceName,
+          );
+          playExpect(resource?.status).toBeUndefined();
+          if (!resource?.items.length) continue;
+
+          playExpect(resource.items.map(item => item.metadata?.name)).toEqual([widgetName]);
+          return;
+        }
+        throw new Error('Resource subscription closed before reporting the installed object');
+      });
+    } finally {
+      await kubectl(['delete', 'crd', resourceName, '--ignore-not-found', '--wait=false']);
+    }
+  });
 
   test('watches a discovered resource in the explicitly selected context', async ({ page, navigationBar }) => {
     test.setTimeout(120_000);

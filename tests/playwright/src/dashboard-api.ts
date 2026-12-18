@@ -385,7 +385,7 @@ data:
     throw new Error('Resource subscription closed before reporting resource-not-found');
   });
 
-  dashboardApiResourceWatchTests(kubeconfig, kubectl);
+  dashboardApiResourceWatchTests(kubeconfig, CONTEXT_NAME, kubectl);
   dashboardApiPatchSubresourceTests();
   dashboardApiDeleteResourceTests();
   dashboardApiCreateResourcesTests();
