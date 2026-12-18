@@ -16,6 +16,8 @@
  * SPDX-License-Identifier: Apache-2.0
  ***********************************************************************/
 
+import { randomUUID } from 'node:crypto';
+
 import {
   KubernetesTroubleshootingInformation,
   ACTIVE_RESOURCES_COUNT,
@@ -120,9 +122,10 @@ export class ContextsStatesDispatcher {
   }
 
   private wireSubscriber(subscriber: StateSubscriber): void {
+    const subscriberId = randomUUID();
     subscriber.onSubscribe(channelName => {
       this.dispatchByChannelName(subscriber, channelName).catch(console.error);
-      this.handleResourceSubscription(subscriber, channelName);
+      this.handleResourceSubscription(subscriber, channelName, subscriberId);
     });
     subscriber.onUnsubscribe(channelName => {
       this.handleResourceUnsubscription(subscriber, channelName);
@@ -143,7 +146,7 @@ export class ContextsStatesDispatcher {
     const tracked = this.#subscriberResourceTracker.get(subscriber);
     if (tracked) {
       for (const [key, subscriptionIds] of tracked.entries()) {
-        const [contextName, resourceName] = key.split('/');
+        const [contextName, resourceName] = JSON.parse(key) as [string, string];
         for (const subscriptionId of subscriptionIds) {
           this.manager.unsubscribeFromResource(contextName, resourceName, subscriptionId);
         }
@@ -189,7 +192,7 @@ export class ContextsStatesDispatcher {
 
   #subscriberResourceTracker: Map<StateSubscriber, Map<string, Set<string>>> = new Map();
 
-  private handleResourceSubscription(subscriber: StateSubscriber, channelName: string): void {
+  private handleResourceSubscription(subscriber: StateSubscriber, channelName: string, subscriptionId: string): void {
     if (channelName !== UPDATE_RESOURCE.name) {
       return;
     }
@@ -199,14 +202,13 @@ export class ContextsStatesDispatcher {
     for (const options of subscriptions) {
       const contextName = options.contextName ?? currentContextName;
       if (!contextName) continue;
-      const subscriptionId = `${subscriber.constructor.name}:${channelName}:${contextName}:${options.resourceName}`;
 
       let tracked = this.#subscriberResourceTracker.get(subscriber);
       if (!tracked) {
         tracked = new Map();
         this.#subscriberResourceTracker.set(subscriber, tracked);
       }
-      const key = `${contextName}/${options.resourceName}`;
+      const key = JSON.stringify([contextName, options.resourceName]);
       if (!tracked.has(key)) {
         tracked.set(key, new Set());
       }
@@ -227,14 +229,14 @@ export class ContextsStatesDispatcher {
       (subscriber.getSubscriptions(channelName) as UpdateResourceOptions[])
         .map(options => {
           const contextName = options.contextName ?? this.manager.currentContext?.getKubeConfig().currentContext;
-          return contextName ? `${contextName}/${options.resourceName}` : undefined;
+          return contextName ? JSON.stringify([contextName, options.resourceName]) : undefined;
         })
         .filter((key): key is string => key !== undefined),
     );
 
     for (const [key, subscriptionIds] of tracked.entries()) {
       if (!currentSubscriptions.has(key)) {
-        const [contextName, resourceName] = key.split('/');
+        const [contextName, resourceName] = JSON.parse(key) as [string, string];
         for (const subscriptionId of subscriptionIds) {
           this.manager.unsubscribeFromResource(contextName, resourceName, subscriptionId);
         }

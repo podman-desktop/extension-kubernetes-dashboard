@@ -53,6 +53,7 @@ import { ContextPermissionsChecker } from './context-permissions-checker.js';
 import { ContextResourceRegistry } from '/@/registry/context-resource-registry.js';
 import type { CurrentChangeEvent, DispatcherEvent } from './contexts-dispatcher.js';
 import { ContextsDispatcher } from './contexts-dispatcher.js';
+import { CustomResourceFactory } from '/@/resources/custom-resource-factory.js';
 import { CronjobsResourceFactory } from '/@/resources/cronjobs-resource-factory.js';
 import { DeploymentsResourceFactory } from '/@/resources/deployments-resource-factory.js';
 import { EventsResourceFactory } from '/@/resources/events-resource-factory.js';
@@ -111,6 +112,7 @@ import {
   ResourceCount,
   type ApiGroupList,
   type ApiResourceList,
+  type ResourceUpdateStatus,
 } from '@podman-desktop/kubernetes-dashboard-extension-api';
 import { TelemetryLoggerSymbol } from '/@/inject/symbol.js';
 import { KubernetesApiValidator } from './kubernetes-api-validator.js';
@@ -119,6 +121,17 @@ import { DEFAULT_FIELD_MANAGER, resolveResourcePatchOptions } from './resource-p
 const HEALTH_CHECK_TIMEOUT_MS = 5_000;
 const DEFAULT_NAMESPACE = 'default';
 const LAZY_INFORMER_GRACE_PERIOD_MS = 30_000;
+
+interface DiscoveredWatch {
+  checker?: ContextPermissionsChecker;
+  status?: ResourceUpdateStatus;
+}
+
+interface ReachableContext {
+  kubeConfig: KubeConfigSingleContext;
+  options?: ConnectOptions;
+  watches: Map<string, DiscoveredWatch>;
+}
 
 export class ApiResourceError extends Error {
   constructor(
@@ -150,6 +163,7 @@ export class ContextsManager implements ContextsApi {
   #grantedPermissions: ContextResourceRegistry<KubeConfigSingleContext>;
   #graceTimers: Map<string, NodeJS.Timeout>;
   #resourceSubscriptions: Map<string, Set<string>>;
+  #reachableContexts = new Map<string, ReachableContext>();
   #currentContext?: KubeConfigSingleContext;
   #currentKubeConfig: KubeConfig;
 
@@ -380,17 +394,23 @@ export class ContextsManager implements ContextsApi {
   // getResources returns the resources for the given contexts and resource name
   // if no context names are provided, the current context is used
   getResources(resourceName: string, contextName?: string): readonly KubernetesObject[] {
-    let requestContextName = contextName;
-    if (!requestContextName) {
-      const currentContextName = this.currentContext?.getKubeConfig().currentContext;
-      if (!currentContextName) {
-        return [];
-      }
-      requestContextName = currentContextName;
-    }
+    const requestContextName = this.resolveResourceContextName(contextName);
+    if (!requestContextName) return [];
 
     const cache = this.#objectCaches.get(requestContextName, resourceName);
     return cache?.list() ?? [];
+  }
+
+  getResourceUpdateStatus(resourceName: string, contextName?: string): ResourceUpdateStatus | undefined {
+    const requestContextName = this.resolveResourceContextName(contextName);
+    return requestContextName
+      ? this.#reachableContexts.get(requestContextName)?.watches.get(resourceName)?.status
+      : undefined;
+  }
+
+  private resolveResourceContextName(contextName: string | undefined): string | undefined {
+    if (contextName) return contextName;
+    return this.currentContext?.getKubeConfig().currentContext;
   }
 
   getResourceDetails(
@@ -425,6 +445,7 @@ export class ContextsManager implements ContextsApi {
     for (const timer of this.#graceTimers.values()) {
       clearTimeout(timer);
     }
+    this.#reachableContexts.clear();
     this.#graceTimers.clear();
     this.#resourceSubscriptions.clear();
     this.#onContextHealthStateChange.dispose();
@@ -512,6 +533,14 @@ export class ContextsManager implements ContextsApi {
         checker.dispose();
       }
 
+      const context: ReachableContext = { kubeConfig: state.kubeConfig, options: connectOptions, watches: new Map() };
+      this.#reachableContexts.set(contextName, context);
+      for (const key of this.#resourceSubscriptions.keys()) {
+        const separator = key.lastIndexOf('/');
+        if (key.slice(0, separator) === contextName) {
+          this.discoverSubscribedResource(contextName, key.slice(separator + 1), context);
+        }
+      }
       const namespace = state.kubeConfig.getNamespace();
       const permissionRequests = this.#resourceFactoryHandler.getPermissionsRequests(namespace);
       for (const permissionRequest of permissionRequests) {
@@ -559,18 +588,94 @@ export class ContextsManager implements ContextsApi {
     this.#informers.removeForContext(contextName);
     this.#objectCaches.removeForContext(contextName);
     this.#grantedPermissions.removeForContext(contextName);
+    const context = this.#reachableContexts.get(contextName);
+    this.#reachableContexts.delete(contextName);
     this.clearGraceTimersForContext(contextName);
+    for (const [resourceName, watch] of context?.watches ?? []) {
+      if (watch.status) this.#onResourceUpdated.fire({ contextName, resourceName });
+    }
   }
 
-  protected createAndStartInformer(contextName: string, resource: string, kubeConfig: KubeConfigSingleContext): void {
+  private discoverSubscribedResource(contextName: string, resourceName: string, context: ReachableContext): void {
+    const previousWatch = context.watches.get(resourceName);
+    if (
+      !resourceName.includes('.') ||
+      (previousWatch && previousWatch.status !== 'resource-not-found') ||
+      (context.options?.resources && !context.options.resources.includes(resourceName))
+    ) {
+      return;
+    }
+    const watch: DiscoveredWatch = {};
+    context.watches.set(resourceName, watch);
+    // Both the context and the subscription can be replaced while discovery or authorization is pending.
+    const isCurrent = (): boolean =>
+      this.#reachableContexts.get(contextName) === context && context.watches.get(resourceName) === watch;
+
+    const kubeConfig = context.kubeConfig.getKubeConfig();
+    CustomResourceFactory.resolve(
+      {
+        getApiVersions: () => this.getApiVersionsForKubeConfig(kubeConfig),
+        getApiResources: groupVersion => this.getApiResourcesForKubeConfig(kubeConfig, groupVersion),
+      },
+      resourceName,
+    )
+      .then(async result => {
+        if (!result || !isCurrent()) return;
+        if (result === 'resource-not-found') {
+          watch.status = result;
+          this.#onResourceUpdated.fire({ contextName, resourceName });
+          return;
+        }
+
+        const checker = new ContextPermissionsChecker(
+          context.kubeConfig,
+          contextName,
+          result.permissionRequest(context.kubeConfig.getNamespace()),
+        );
+        watch.checker = checker;
+        this.#permissionsCheckers.push(checker);
+        checker.onPermissionResult(event => {
+          if (!isCurrent()) return;
+          this.onPermissionResult(event);
+          if (event.permitted && isCurrent()) {
+            this.createAndStartInformer(contextName, resourceName, context.kubeConfig, result);
+          }
+        });
+        await checker.start();
+      })
+      .catch((error: unknown) => {
+        if (isCurrent()) {
+          this.forgetDiscoveredWatch(contextName, resourceName);
+        }
+        console.warn(`Unable to watch ${resourceName} on ${contextName}`, error);
+      });
+
+    if (previousWatch?.status === 'resource-not-found') {
+      this.#onResourceUpdated.fire({ contextName, resourceName });
+    }
+  }
+
+  private forgetDiscoveredWatch(contextName: string, resourceName: string): void {
+    const watches = this.#reachableContexts.get(contextName)?.watches;
+    const checker = watches?.get(resourceName)?.checker;
+    if (checker) {
+      checker.dispose();
+      this.#permissionsCheckers = this.#permissionsCheckers.filter(other => other !== checker);
+    }
+    watches?.delete(resourceName);
+  }
+
+  protected createAndStartInformer(
+    contextName: string,
+    resource: string,
+    kubeConfig: KubeConfigSingleContext,
+    informerFactory = this.#resourceFactoryHandler.getResourceFactoryByResourceName(resource)?.informer,
+  ): void {
     if (this.#informers.get(contextName, resource)) {
       return;
     }
-    const factory = this.#resourceFactoryHandler.getResourceFactoryByResourceName(resource);
-    if (!factory?.informer) {
-      return;
-    }
-    const informer = factory.informer.createInformer(kubeConfig);
+    if (!informerFactory) return;
+    const informer = informerFactory.createInformer(kubeConfig);
     this.#informers.set(contextName, resource, informer);
     informer.onCacheUpdated((e: CacheUpdatedEvent) => {
       this.#onResourceUpdated.fire({
@@ -630,6 +735,9 @@ export class ContextsManager implements ContextsApi {
     const kubeConfig = this.#grantedPermissions.get(contextName, resourceName);
     if (kubeConfig) {
       this.createAndStartInformer(contextName, resourceName, kubeConfig);
+    } else {
+      const context = this.#reachableContexts.get(contextName);
+      if (context) this.discoverSubscribedResource(contextName, resourceName, context);
     }
   }
 
@@ -641,8 +749,10 @@ export class ContextsManager implements ContextsApi {
       if (subs.size === 0) {
         this.#resourceSubscriptions.delete(key);
         const factory = this.#resourceFactoryHandler.getResourceFactoryByResourceName(resourceName);
-        if (factory && !factory.eagerStart && this.#informers.get(contextName, resourceName)) {
+        if (!factory?.eagerStart && this.#informers.get(contextName, resourceName)) {
           this.scheduleGraceTimer(contextName, resourceName);
+        } else {
+          this.forgetDiscoveredWatch(contextName, resourceName);
         }
       }
     }
@@ -653,6 +763,7 @@ export class ContextsManager implements ContextsApi {
     this.cancelGraceTimer(key);
     const timer = setTimeout(() => {
       this.#graceTimers.delete(key);
+      this.forgetDiscoveredWatch(contextName, resourceName);
       this.stopResourceInformer(contextName, resourceName);
     }, LAZY_INFORMER_GRACE_PERIOD_MS);
     this.#graceTimers.set(key, timer);
@@ -1371,7 +1482,10 @@ export class ContextsManager implements ContextsApi {
   }
 
   async getApiVersions(): Promise<ApiGroupList> {
-    const kubeConfig = this.getCurrentKubeConfig();
+    return this.getApiVersionsForKubeConfig(this.getCurrentKubeConfig());
+  }
+
+  private async getApiVersionsForKubeConfig(kubeConfig: KubeConfig): Promise<ApiGroupList> {
     const result = await kubeConfig.makeApiClient(ApisApi).getAPIVersions();
     return {
       groups: result.groups,
@@ -1381,8 +1495,15 @@ export class ContextsManager implements ContextsApi {
   static readonly DEFAULT_TIMEOUT_MS = 10_000;
 
   async getApiResources(groupVersion: string, options?: { timeoutMs?: number }): Promise<ApiResourceList> {
+    return this.getApiResourcesForKubeConfig(this.getCurrentKubeConfig(), groupVersion, options);
+  }
+
+  private async getApiResourcesForKubeConfig(
+    kubeConfig: KubeConfig,
+    groupVersion: string,
+    options?: { timeoutMs?: number },
+  ): Promise<ApiResourceList> {
     this.kubernetesApiValidator.validateGroupVersion(groupVersion);
-    const kubeConfig = this.getCurrentKubeConfig();
     const cluster = kubeConfig.getCurrentCluster();
     if (!cluster) {
       throw new Error('no current cluster');

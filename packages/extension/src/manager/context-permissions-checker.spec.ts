@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2024 Red Hat, Inc.
+ * Copyright (C) 2024 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -48,6 +48,26 @@ describe('ContextPermissionsChecker is built with a non recursive request', asyn
         }),
       }),
     } as unknown as KubeConfigSingleContext;
+  });
+
+  test('reports denied list access even when watch is allowed', async () => {
+    createSelfSubjectAccessReviewMock
+      .mockResolvedValueOnce({ status: { allowed: true } })
+      .mockResolvedValueOnce({ status: { allowed: false, reason: 'list denied' } });
+    permissionsChecker = new ContextPermissionsChecker(kubeConfig, 'ctx1', {
+      attrs,
+      resources,
+      additionalVerbs: ['list'],
+    });
+    permissionsChecker.onPermissionResult(onPermissionResultCB);
+    await permissionsChecker.start();
+    expect(onPermissionResultCB).toHaveBeenCalledExactlyOnceWith({
+      kubeConfig,
+      attrs: { ...attrs, verb: 'list' },
+      resources,
+      permitted: false,
+      reason: 'list denied',
+    });
   });
 
   describe('permission is allowed', async () => {
