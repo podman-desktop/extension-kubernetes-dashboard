@@ -158,6 +158,28 @@ export function dashboardApiDeleteResourceTests(): void {
       });
     });
 
+    const missingResources = [
+      { apiVersion: 'v1', kind: 'Pod', namespace: 'default' },
+      { apiVersion: 'v1', kind: 'Service', namespace: 'default' },
+      { apiVersion: 'v1', kind: 'Namespace' },
+      { apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'default' },
+      { apiVersion: 'batch/v1', kind: 'Job', namespace: 'default' },
+      { apiVersion: 'networking.k8s.io/v1', kind: 'Ingress', namespace: 'default' },
+      { apiVersion: 'rbac.authorization.k8s.io/v1', kind: 'ClusterRole' },
+      { apiVersion: 'gateway.networking.k8s.io/v1', kind: 'Gateway', namespace: 'default' },
+      { apiVersion: 'gateway.networking.k8s.io/v1', kind: 'HTTPRoute', namespace: 'default' },
+      { apiVersion: 'gateway.networking.k8s.io/v1', kind: 'GatewayClass' },
+    ];
+    for (const { apiVersion, kind, namespace } of missingResources) {
+      test(`propagates ApiResourceError for a missing ${kind}`, async () => {
+        await playExpect(client.deleteResource(apiVersion, kind, name, namespace)).rejects.toMatchObject({
+          name: 'ApiResourceError',
+          statusCode: 404,
+          message: playExpect.stringMatching(/apiVersion\\*":\\*"v1/),
+        });
+      });
+    }
+
     test('rejects an unsupported resource kind', async () => {
       await playExpect(client.deleteResource('v1', 'UnknownKind', name, 'default')).rejects.toMatchObject({
         name: 'Error',

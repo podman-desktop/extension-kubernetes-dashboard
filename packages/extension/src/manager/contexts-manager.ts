@@ -948,8 +948,9 @@ export class ContextsManager implements ContextsApi {
     return (
       !!status &&
       typeof status === 'object' &&
+      'apiVersion' in status &&
+      status.apiVersion === 'v1' &&
       'kind' in status &&
-      typeof status.kind === 'string' &&
       status.kind === 'Status'
     );
   }
