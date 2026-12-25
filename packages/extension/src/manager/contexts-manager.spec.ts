@@ -1405,6 +1405,7 @@ test('deleteObject handler returns a failure Status', async () => {
   await manager.update(kc);
   vi.mocked(window.showInformationMessage).mockImplementation(async (): Promise<string> => 'Yes');
   const status = {
+    apiVersion: 'v1',
     kind: 'Status',
     status: 'Failure',
     message: 'an error message',
@@ -1427,6 +1428,7 @@ test('deleteObject handler returns a successful Status', async () => {
   await manager.update(kc);
   vi.mocked(window.showInformationMessage).mockImplementation(async (): Promise<string> => 'Yes');
   resource4DeleteObjectMock.mockReturnValue({
+    apiVersion: 'v1',
     kind: 'Status',
     status: 'Success',
     details: { name: 'resource-name' },
@@ -1448,6 +1450,7 @@ test('deleteObject handler returns a Status without status field', async () => {
   await manager.update(kc);
   vi.mocked(window.showInformationMessage).mockImplementation(async (): Promise<string> => 'Yes');
   const status = {
+    apiVersion: 'v1',
     kind: 'Status',
   };
   resource4DeleteObjectMock.mockReturnValue(status);
@@ -1465,6 +1468,7 @@ test('deleteObject handler throws status embedded in ApiException', async () => 
   await manager.update(kc);
   vi.mocked(window.showInformationMessage).mockImplementation(async (): Promise<string> => 'Yes');
   const status = {
+    apiVersion: 'v1',
     kind: 'Status',
     code: 400,
     reason: 'Bad Request',
@@ -1803,7 +1807,7 @@ describe('deleteObjectInternal without notifications', () => {
   }
 
   test('deletes in the requested namespace without prompting', async () => {
-    resource4DeleteObjectMock.mockResolvedValue({ kind: 'Status', status: 'Success' });
+    resource4DeleteObjectMock.mockResolvedValue({ apiVersion: 'v1', kind: 'Status', status: 'Success' });
 
     await manager.deleteObjectInternal('example.com/v1', 'Resource4', 'resource-name', 'other-ns', false);
 
@@ -1840,7 +1844,7 @@ describe('deleteObjectInternal without notifications', () => {
   });
 
   test.each([403, 404, 409, 429])('exposes HTTP %i failures as ApiResourceError with retry information', async code => {
-    const error = new ApiException(code, 'request failed', JSON.stringify({ kind: 'Status', code }), {
+    const error = new ApiException(code, 'request failed', JSON.stringify({ apiVersion: 'v1', kind: 'Status', code }), {
       'retry-after': '5',
     });
     resource4DeleteObjectMock.mockRejectedValue(error);
@@ -1873,7 +1877,12 @@ describe('deleteObjectInternal without notifications', () => {
   });
 
   test('normalizes an API failure with a deserialized Status body', async () => {
-    const error = new ApiException(404, 'Not Found', { kind: 'Status', code: 404, message: 'not found' }, {});
+    const error = new ApiException(
+      404,
+      'Not Found',
+      { apiVersion: 'v1', kind: 'Status', code: 404, message: 'not found' },
+      {},
+    );
     resource4DeleteObjectMock.mockRejectedValue(error);
 
     await expect(
@@ -1888,8 +1897,8 @@ describe('deleteObjectInternal without notifications', () => {
   });
 
   test.each([
-    { kind: 'Status', status: 'Failure', code: 403, message: 'forbidden' },
-    { kind: 'Status', code: 403, reason: 'Forbidden' },
+    { apiVersion: 'v1', kind: 'Status', status: 'Failure', code: 403, message: 'forbidden' },
+    { apiVersion: 'v1', kind: 'Status', code: 403, reason: 'Forbidden' },
   ])('rejects an unsuccessful Status response: %j', async status => {
     resource4DeleteObjectMock.mockResolvedValue(status);
 
@@ -2530,6 +2539,7 @@ describe('applyResources collected failures', () => {
 
   test('rejects with all failures in document order after attempting every patch', async () => {
     const failedStatus: V1Status = {
+      apiVersion: 'v1',
       kind: 'Status',
       status: 'Failure',
       code: 403,
@@ -2537,6 +2547,7 @@ describe('applyResources collected failures', () => {
       message: 'first is forbidden',
     };
     const exceptionStatus: V1Status = {
+      apiVersion: 'v1',
       kind: 'Status',
       status: 'Failure',
       code: 404,
@@ -2550,7 +2561,7 @@ describe('applyResources collected failures', () => {
       .mockResolvedValueOnce({ kind: 'ConfigMap', metadata: { name: 'second' } })
       .mockRejectedValueOnce(apiError)
       .mockRejectedValueOnce(connectionError)
-      .mockResolvedValueOnce({ kind: 'Status', status: 'Success' });
+      .mockResolvedValueOnce({ apiVersion: 'v1', kind: 'Status', status: 'Success' });
 
     await expect(manager.applyResources(manifests)).rejects.toMatchObject({
       name: 'AggregateError',
@@ -2593,7 +2604,7 @@ describe('applyResources collected failures', () => {
   });
 
   test('resolves when every patch succeeds, including successful Status responses', async () => {
-    patchMock.mockResolvedValue({ kind: 'Status', status: 'Success' });
+    patchMock.mockResolvedValue({ apiVersion: 'v1', kind: 'Status', status: 'Success' });
 
     await expect(manager.applyResources(manifests)).resolves.toBeUndefined();
 
@@ -2603,7 +2614,7 @@ describe('applyResources collected failures', () => {
 
   test('normalizes an unstructured API exception and continues processing', async () => {
     const error = new ApiException(500, 'Internal Server Error', 'invalid JSON', {});
-    patchMock.mockRejectedValueOnce(error).mockResolvedValue({ kind: 'Status', status: 'Success' });
+    patchMock.mockRejectedValueOnce(error).mockResolvedValue({ apiVersion: 'v1', kind: 'Status', status: 'Success' });
 
     await expect(manager.applyResources(manifests)).rejects.toMatchObject({
       name: 'AggregateError',
@@ -2624,11 +2635,17 @@ describe('applyResources collected failures', () => {
     const apiError = new ApiException(429, 'Too Many Requests', 'throttled', { 'retry-after': '5' });
     const connectionError = new Error('connection reset');
     patchMock
-      .mockResolvedValueOnce({ kind: 'Status', status: 'Failure', code: 403, message: 'first is forbidden' })
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'Status',
+        status: 'Failure',
+        code: 403,
+        message: 'first is forbidden',
+      })
       .mockResolvedValueOnce({ kind: 'ConfigMap', metadata: { name: 'second' } })
       .mockRejectedValueOnce(apiError)
       .mockRejectedValueOnce(connectionError)
-      .mockResolvedValueOnce({ kind: 'Status', status: 'Success' });
+      .mockResolvedValueOnce({ apiVersion: 'v1', kind: 'Status', status: 'Success' });
 
     const failure = manager.patchResources(manifests);
     await expect(failure).rejects.toBeInstanceOf(AggregateError);
@@ -2651,6 +2668,25 @@ describe('applyResources collected failures', () => {
     });
     expect(patchMock).toHaveBeenCalledTimes(5);
     expect(window.showNotification).not.toHaveBeenCalled();
+  });
+
+  test('patchResources accepts a custom resource of kind Status', async () => {
+    patchMock.mockResolvedValue({ apiVersion: 'example.com/v1', kind: 'Status', metadata: { name: 'custom' } });
+
+    await expect(manager.patchResources(manifests)).resolves.toBeUndefined();
+
+    expect(patchMock).toHaveBeenCalledTimes(5);
+    expect(window.showNotification).not.toHaveBeenCalled();
+  });
+
+  test('patchResources rejects a built-in v1 failure Status', async () => {
+    patchMock
+      .mockResolvedValueOnce({ apiVersion: 'v1', kind: 'Status', status: 'Failure', code: 403, message: 'forbidden' })
+      .mockResolvedValue({ kind: 'ConfigMap' });
+
+    await expect(manager.patchResources(manifests)).rejects.toMatchObject({
+      errors: [expect.objectContaining({ name: 'ApiResourceError', statusCode: 403 })],
+    });
   });
 
   test('patchResources rejects invalid YAML before attempting a patch', async () => {
