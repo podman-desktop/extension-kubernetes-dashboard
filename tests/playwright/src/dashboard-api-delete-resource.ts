@@ -171,7 +171,7 @@ export function dashboardApiDeleteResourceTests(): void {
       { apiVersion: 'gateway.networking.k8s.io/v1', kind: 'GatewayClass' },
     ];
     for (const { apiVersion, kind, namespace } of missingResources) {
-      test(`reports the v1 Status error for a missing ${kind}`, async () => {
+      test(`propagates ApiResourceError for a missing ${kind}`, async () => {
         await playExpect(client.deleteResource(apiVersion, kind, name, namespace)).rejects.toMatchObject({
           name: 'ApiResourceError',
           statusCode: 404,
