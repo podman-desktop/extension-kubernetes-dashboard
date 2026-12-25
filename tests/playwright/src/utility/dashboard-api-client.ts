@@ -196,6 +196,28 @@ export class DashboardApiClient {
     return this.nextSubscriptionEvent('resources-count', undefined, timeoutMs);
   }
 
+  async *watchResources(options: ResourceUpdateOptions, timeoutMs = 60_000): AsyncGenerator<ResourceUpdateInfo> {
+    const response = await fetch(new URL('/subscriptions/watch', this.baseUrl), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(options),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      throw new Error(`Resource watch failed: HTTP ${response.status}`);
+    }
+
+    // Leaving this loop cancels the response body, including when the consumer returns after an update.
+    let partialLine = '';
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      const lines = (partialLine + chunk).split('\n');
+      partialLine = lines.pop() ?? '';
+      for (const line of lines) yield JSON.parse(line) as ResourceUpdateInfo;
+    }
+    if (partialLine) yield JSON.parse(partialLine) as ResourceUpdateInfo;
+  }
+
   nextResourceUpdate(options: ResourceUpdateOptions, timeoutMs?: number): Promise<ResourceUpdateInfo> {
     return this.nextSubscriptionEvent('resource-update', options, timeoutMs);
   }

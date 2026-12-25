@@ -26,19 +26,20 @@ import { expect as playExpect, test } from '@podman-desktop/tests-playwright';
 import { dashboardApiCreateResourcesTests } from './dashboard-api-create-resources';
 import { dashboardApiDeleteResourceTests } from './dashboard-api-delete-resource';
 import { dashboardApiPatchSubresourceTests } from './dashboard-api-patch-subresource';
+import { dashboardApiResourceWatchTests } from './dashboard-api-resource-watch';
 import { DashboardApiClient } from './utility/dashboard-api-client';
 
 const CONTEXT_NAME = 'envtest';
 const KUBECTL_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
 const kubeconfig = fileURLToPath(new URL('../../resources/envtest-kubeconfig', import.meta.url));
 
-function kubectl(args: string[], input?: string): Promise<string> {
+function kubectl(args: string[], input?: string, configPath = kubeconfig): Promise<string> {
   return new Promise((resolve, reject) => {
     // eslint-disable-next-line sonarjs/os-command
     const child = execFile(
       // eslint-disable-next-line sonarjs/no-os-command-from-path
       'kubectl',
-      ['--kubeconfig', kubeconfig, '--context', CONTEXT_NAME, '--namespace', 'default', ...args],
+      ['--kubeconfig', configPath, '--context', CONTEXT_NAME, '--namespace', 'default', ...args],
       { encoding: 'utf8', timeout: KUBECTL_TIMEOUT_MS },
       (error, stdout) => {
         if (error) {
@@ -371,6 +372,20 @@ data:
     );
   });
 
+  test('subscriber receives resource-not-found for an unregistered CRD', async () => {
+    const options = { contextName: CONTEXT_NAME, resourceName: `widgets.missing-${randomUUID()}.example.com` };
+
+    for await (const update of client.watchResources(options, 20_000)) {
+      const missing = update.resources.find(resource => resource.status === 'resource-not-found');
+      if (!missing) continue;
+
+      playExpect(missing).toEqual({ ...options, items: [], status: 'resource-not-found' });
+      return;
+    }
+    throw new Error('Resource subscription closed before reporting resource-not-found');
+  });
+
+  dashboardApiResourceWatchTests(kubeconfig, CONTEXT_NAME, kubectl);
   dashboardApiPatchSubresourceTests();
   dashboardApiDeleteResourceTests();
   dashboardApiCreateResourcesTests();
