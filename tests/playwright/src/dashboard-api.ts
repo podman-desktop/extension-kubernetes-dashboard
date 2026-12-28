@@ -16,9 +16,7 @@
  * SPDX-License-Identifier: Apache-2.0
  ***********************************************************************/
 
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 
 import type { PatchStrategyType } from '@podman-desktop/kubernetes-dashboard-extension-api';
 import { expect as playExpect, test } from '@podman-desktop/tests-playwright';
@@ -27,31 +25,9 @@ import { dashboardApiCreateResourcesTests } from './dashboard-api-create-resourc
 import { dashboardApiDeleteResourceTests } from './dashboard-api-delete-resource';
 import { dashboardApiPatchSubresourceTests } from './dashboard-api-patch-subresource';
 import { DashboardApiClient } from './utility/dashboard-api-client';
+import { kubectl } from './utility/kubernetes';
 
 const CONTEXT_NAME = 'envtest';
-const KUBECTL_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
-const kubeconfig = fileURLToPath(new URL('../../resources/envtest-kubeconfig', import.meta.url));
-
-function kubectl(args: string[], input?: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // eslint-disable-next-line sonarjs/os-command
-    const child = execFile(
-      // eslint-disable-next-line sonarjs/no-os-command-from-path
-      'kubectl',
-      ['--kubeconfig', kubeconfig, '--context', CONTEXT_NAME, '--namespace', 'default', ...args],
-      { encoding: 'utf8', timeout: KUBECTL_TIMEOUT_MS },
-      (error, stdout) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(stdout);
-        }
-      },
-    );
-    child.stdin?.on('error', reject);
-    child.stdin?.end(input);
-  });
-}
 
 interface ConfigMapResult {
   data: Record<string, string>;

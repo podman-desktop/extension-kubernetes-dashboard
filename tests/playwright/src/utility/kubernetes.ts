@@ -16,9 +16,35 @@
  * SPDX-License-Identifier: Apache-2.0
  ***********************************************************************/
 
-import { execSync } from 'node:child_process';
+import { execFile, execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import test, { expect, type Page } from '@playwright/test';
+
+const KUBECTL_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
+const envtestKubeconfig = fileURLToPath(new URL('../../../resources/envtest-kubeconfig', import.meta.url));
+
+/** Runs kubectl against the default namespace of the envtest cluster. */
+export function kubectl(args: string[], input?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // eslint-disable-next-line sonarjs/os-command
+    const child = execFile(
+      // eslint-disable-next-line sonarjs/no-os-command-from-path
+      'kubectl',
+      ['--kubeconfig', envtestKubeconfig, '--context', 'envtest', '--namespace', 'default', ...args],
+      { encoding: 'utf8', timeout: KUBECTL_TIMEOUT_MS },
+      (error, stdout) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve(stdout);
+        }
+      },
+    );
+    child.stdin?.on('error', reject);
+    child.stdin?.end(input);
+  });
+}
 
 export async function expectKubernetesContext(page: Page, context: string): Promise<void> {
   // The status bar icon retains the tooltip text on both stable and prerelease builds.

@@ -16,9 +16,7 @@
  * SPDX-License-Identifier: Apache-2.0
  ***********************************************************************/
 
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 
 import type { Page } from '@playwright/test';
 import { expect as playExpect, type NavigationBar, test } from '@podman-desktop/tests-playwright';
@@ -26,22 +24,7 @@ import { expect as playExpect, type NavigationBar, test } from '@podman-desktop/
 import { KubernetesResources } from './model/core/types';
 import { KubernetesBar } from './model/pages/navigation';
 import { handleWebview } from './utils/webviewHandler';
-
-const KUBECTL_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
-const kubeconfig = fileURLToPath(new URL('../../resources/envtest-kubeconfig', import.meta.url));
-
-function kubectl(args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // eslint-disable-next-line sonarjs/os-command
-    execFile(
-      // eslint-disable-next-line sonarjs/no-os-command-from-path
-      'kubectl',
-      ['--kubeconfig', kubeconfig, '--context', 'envtest', '--namespace', 'default', ...args],
-      { encoding: 'utf8', timeout: KUBECTL_TIMEOUT_MS },
-      (error, stdout) => (error ? reject(error) : resolve(stdout)),
-    );
-  });
-}
+import { kubectl } from './utility/kubernetes';
 
 async function expectNotification(navigationBar: NavigationBar, title: string, body: string): Promise<void> {
   const dashboard = await navigationBar.openDashboard();
