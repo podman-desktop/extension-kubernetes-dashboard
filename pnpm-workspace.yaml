@@ -34,6 +34,8 @@ overrides:
   js-yaml@>=5.0.0: ^5.4.2
   browserslist@<=4.28.6: '>=4.28.7'
   ip-address@<=10.7.3: ^10.7.4
+  semver@^6: ^6.3.2
+  semver@^7: ^7.8.6
 nodeLinker: hoisted
 allowBuilds:
   esbuild: true
