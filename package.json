@@ -42,7 +42,7 @@
     "@typescript-eslint/eslint-plugin": "^8.77.0",
     "@typescript-eslint/parser": "^8.77.0",
     "@vitest/coverage-v8": "^5",
-    "@vitest/eslint-plugin": "^1.6.28",
+    "@vitest/eslint-plugin": "^1.6.29",
     "autoprefixer": "^10.7.1",
     "concurrently": "^10.1.0",
     "cronstrue": "^3.71.0",
