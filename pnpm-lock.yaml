@@ -172,7 +172,7 @@ overrides:
   minimatch@<3.1.4: ^3.1.4
   minimatch@>=9.0.0 <9.0.7: ^9.0.7
   minimatch@>=10.0.0 <10.2.3: ^10.2.3
-  minimatch@^11: ^11.0.10
+  minimatch@^11: ^11.0.25
   dompurify@<=3.4.17: ^3.4.18
   picomatch@>=4.0.0 <4.0.4: ^4.0.4
   ajv@>=8.0.0 <8.18.0: ^8.18.0
@@ -919,8 +919,8 @@ packages:
     peerDependencies:
       reflect-metadata: ~0.2.2
 
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
+  '@isaacs/nonrecursive-glob-match@1.1.14':
+    resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2970,8 +2970,8 @@ packages:
     resolution: {integrity: sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==}
     engines: {node: '>=4'}
 
-  minimatch@11.0.12:
-    resolution: {integrity: sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==}
+  minimatch@11.0.30:
+    resolution: {integrity: sha512-7jF/p7FDA/FuNluiP75H1ZBHTpJLQNAVOv4GLorK2Dua+jONERuMawbEJ3Za5UHmK4RxIe4Nth/44zpMQDD+uw==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -4100,7 +4100,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@11.0.0)
-      minimatch: 11.0.12
+      minimatch: 11.0.30
     transitivePeerDependencies:
       - supports-color
 
@@ -4215,7 +4215,7 @@ snapshots:
     dependencies:
       reflect-metadata: 0.2.2
 
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
+  '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -4740,7 +4740,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
       debug: 4.4.3(supports-color@11.0.0)
-      minimatch: 11.0.12
+      minimatch: 11.0.30
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -5542,7 +5542,7 @@ snapshots:
       globals: 17.15.0
       jsx-ast-utils-x: 0.1.0
       lodash.merge: 4.6.2
-      minimatch: 11.0.12
+      minimatch: 11.0.30
       scslre: 0.3.0
       semver: 7.8.6
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -5584,7 +5584,7 @@ snapshots:
       identifier-regex: 1.1.0
       indent-string: 5.0.0
       is-builtin-module: 5.0.0
-      minimatch: 11.0.12
+      minimatch: 11.0.30
       parse5: 8.1.1
       pluralize: 8.0.0
       quote-js-string: 0.1.0
@@ -5641,7 +5641,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.12
+      minimatch: 11.0.30
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -6352,9 +6352,9 @@ snapshots:
 
   min-indent@1.0.1: {}
 
-  minimatch@11.0.12:
+  minimatch@11.0.30:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
+      '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.0.12
 
   minimatch@3.1.5:
