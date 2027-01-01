@@ -26,23 +26,25 @@ import test from '@playwright/test';
 
 const FAKE_KUBELET_MANAGEMENT_URL = 'http://127.0.0.1:10260';
 
-export async function patchPodStatus(podName: string, namespace: string = 'default'): Promise<void> {
+export async function patchPodStatus(
+  podName: string,
+  namespace: string = 'default',
+  containerNames: string[] = [podName],
+): Promise<void> {
   return test.step(`Patch pod ${podName} status with running containerStatuses`, async () => {
     const patch = JSON.stringify({
       status: {
         phase: 'Running',
-        containerStatuses: [
-          {
-            name: podName,
-            image: 'httpd',
-            imageID: 'docker.io/library/httpd@sha256:fake',
-            containerID: `cri-o://fake-${podName}`,
-            ready: true,
-            started: true,
-            state: { running: { startedAt: new Date().toISOString() } },
-            restartCount: 0,
-          },
-        ],
+        containerStatuses: containerNames.map(name => ({
+          name,
+          image: 'httpd',
+          imageID: 'docker.io/library/httpd@sha256:fake',
+          containerID: `cri-o://fake-${podName}-${name}`,
+          ready: true,
+          started: true,
+          state: { running: { startedAt: new Date().toISOString() } },
+          restartCount: 0,
+        })),
       },
     });
 
@@ -71,6 +73,24 @@ export async function patchPodStatus(podName: string, namespace: string = 'defau
       fs.rmSync(path.dirname(patchFile), { recursive: true, force: true });
     }
   });
+}
+
+interface ExecCall {
+  namespace: string;
+  pod: string;
+  container: string;
+  command: string[];
+  tty: boolean;
+  terminalSize?: { width: number; height: number };
+}
+
+export async function getExecCalls(namespace: string, pod: string, container: string): Promise<ExecCall[]> {
+  const url = `${FAKE_KUBELET_MANAGEMENT_URL}/exec-calls/${namespace}/${pod}/${container}`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) {
+    throw new Error(`GET ${url} returned ${response.status}: ${await response.text()}`);
+  }
+  return response.json();
 }
 
 function postLog(namespace: string, pod: string, container: string, line: string): Promise<void> {

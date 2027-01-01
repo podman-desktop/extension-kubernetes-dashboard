@@ -34,6 +34,7 @@ import { KubernetesResources } from './model/core/types';
 import { createKubernetesResource, expectKubernetesContext } from '/@/utility/kubernetes';
 import { anonymousUserTests } from './anonymous-user';
 import { podLogsTests } from './pod-logs';
+import { podTerminalTests } from './pod-terminal';
 import { dashboardApiTests } from './dashboard-api';
 import { getProxyWatchMetrics } from './utils/proxy-watch-metrics';
 
@@ -1042,6 +1043,10 @@ test.describe('Namespace change', { tag: '@integration' }, () => {
 
 test.describe.serial('Pod logs', { tag: ['@integration'] }, () => {
   podLogsTests();
+});
+
+test.describe('Pod terminal', { tag: ['@integration'] }, () => {
+  podTerminalTests();
 });
 
 test.describe('Watch cleanup', { tag: '@integration' }, () => {

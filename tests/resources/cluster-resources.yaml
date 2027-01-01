@@ -1225,6 +1225,9 @@ webhooks:
     namespaceSelector:
       matchLabels:
         dashboard-e2e-webhooks: enabled
+    objectSelector:
+      matchLabels:
+        e2e.podman-desktop.io/webhook-fixture: 'true'
     rules:
       - apiGroups:
           - ''
@@ -1251,6 +1254,9 @@ webhooks:
     namespaceSelector:
       matchLabels:
         dashboard-e2e-webhooks: enabled
+    objectSelector:
+      matchLabels:
+        e2e.podman-desktop.io/webhook-fixture: 'true'
     rules:
       - apiGroups:
           - ''
