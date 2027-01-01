@@ -16,9 +16,7 @@
  * SPDX-License-Identifier: Apache-2.0
  ***********************************************************************/
 
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 
 import type { PatchStrategyType } from '@podman-desktop/kubernetes-dashboard-extension-api';
 import { expect as playExpect, test } from '@podman-desktop/tests-playwright';
@@ -27,31 +25,9 @@ import { dashboardApiCreateResourcesTests } from './dashboard-api-create-resourc
 import { dashboardApiDeleteResourceTests } from './dashboard-api-delete-resource';
 import { dashboardApiPatchSubresourceTests } from './dashboard-api-patch-subresource';
 import { DashboardApiClient } from './utility/dashboard-api-client';
+import { kubectl } from './utility/kubernetes';
 
 const CONTEXT_NAME = 'envtest';
-const KUBECTL_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
-const kubeconfig = fileURLToPath(new URL('../../resources/envtest-kubeconfig', import.meta.url));
-
-function kubectl(args: string[], input?: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // eslint-disable-next-line sonarjs/os-command
-    const child = execFile(
-      // eslint-disable-next-line sonarjs/no-os-command-from-path
-      'kubectl',
-      ['--kubeconfig', kubeconfig, '--context', CONTEXT_NAME, '--namespace', 'default', ...args],
-      { encoding: 'utf8', timeout: KUBECTL_TIMEOUT_MS },
-      (error, stdout) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(stdout);
-        }
-      },
-    );
-    child.stdin?.on('error', reject);
-    child.stdin?.end(input);
-  });
-}
 
 interface ConfigMapResult {
   data: Record<string, string>;
@@ -313,6 +289,78 @@ data:
       );
       const result = JSON.parse(await kubectl(['get', 'configmap', name, '-o', 'json'])) as ConfigMapResult;
       playExpect(result.data).toEqual({ value: 'original', preserved: 'keep' });
+    });
+  });
+
+  test.describe('custom resource of kind Status', () => {
+    if (process.platform === 'win32') {
+      test.setTimeout(120_000);
+    }
+
+    const group = 'e2e.dashboard.example.com';
+    const crdName = `statuses.${group}`;
+    let name: string;
+
+    function customStatus(value: string): string {
+      return JSON.stringify({
+        apiVersion: `${group}/v1`,
+        kind: 'Status',
+        metadata: { name, namespace: 'default' },
+        spec: { value },
+      });
+    }
+
+    test.beforeAll(async () => {
+      await kubectl(
+        ['apply', '-f', '-'],
+        JSON.stringify({
+          apiVersion: 'apiextensions.k8s.io/v1',
+          kind: 'CustomResourceDefinition',
+          metadata: { name: crdName },
+          spec: {
+            group,
+            scope: 'Namespaced',
+            names: { plural: 'statuses', singular: 'status', kind: 'Status' },
+            versions: [
+              {
+                name: 'v1',
+                served: true,
+                storage: true,
+                schema: { openAPIV3Schema: { type: 'object', 'x-kubernetes-preserve-unknown-fields': true } },
+              },
+            ],
+          },
+        }),
+      );
+      await kubectl(['wait', '--for=condition=Established', `crd/${crdName}`, '--timeout=15s']);
+    });
+
+    test.beforeEach(() => {
+      name = `dashboard-status-${randomUUID()}`;
+    });
+
+    test.afterEach(async () => {
+      await kubectl(['delete', crdName, name, '--ignore-not-found', '--wait=false']);
+    });
+
+    test.afterAll(async () => {
+      await kubectl(['delete', 'crd', crdName, '--ignore-not-found', '--timeout=15s']);
+    });
+
+    test('patchResources does not treat it as an API failure', async () => {
+      await kubectl(['create', '-f', '-'], customStatus('original'));
+
+      // Custom resources do not support the default strategic merge patch.
+      await client.patchResources(customStatus('patched'), { strategy: 'merge-patch' });
+
+      playExpect(await kubectl(['get', crdName, name, '-o', 'jsonpath={.spec.value}'])).toBe('patched');
+    });
+
+    test('createResources reports it as created', async () => {
+      const created = await client.createResources(CONTEXT_NAME, 'default', customStatus('created'));
+
+      playExpect(created).toMatchObject([{ apiVersion: `${group}/v1`, kind: 'Status', name }]);
+      playExpect(await kubectl(['get', crdName, name, '-o', 'jsonpath={.metadata.uid}'])).toBe(created[0]?.uid);
     });
   });
 

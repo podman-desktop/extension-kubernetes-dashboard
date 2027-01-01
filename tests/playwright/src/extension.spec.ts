@@ -35,6 +35,7 @@ import { createKubernetesResource, expectKubernetesContext } from '/@/utility/ku
 import { anonymousUserTests } from './anonymous-user';
 import { podLogsTests } from './pod-logs';
 import { dashboardApiTests } from './dashboard-api';
+import { uiStatusErrorsTests } from './ui-status-errors';
 import { getProxyWatchMetrics } from './utils/proxy-watch-metrics';
 
 const EXTENSION_OCI_IMAGE =
@@ -977,6 +978,10 @@ test.describe('With resources', { tag: '@integration' }, () => {
     await playExpect(kubernetesResourceDetails.heading).toBeVisible();
     await playExpect.poll(async () => kubernetesResourceDetails.getState()).toBe(KubernetesResourceState.Running);
   });
+});
+
+test.describe('Error notifications', { tag: '@integration' }, () => {
+  uiStatusErrorsTests();
 });
 
 test.describe('Namespace change', { tag: '@integration' }, () => {
