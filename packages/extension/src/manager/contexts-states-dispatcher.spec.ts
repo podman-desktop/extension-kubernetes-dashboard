@@ -264,3 +264,28 @@ test('removeSubscriber should clean up resource subscriptions', () => {
   dispatcher.removeSubscriber(apiSubscriber);
   expect(contextsManagerMock.unsubscribeFromResource).toHaveBeenCalledWith('ctx1', 'pods', expect.any(String));
 });
+
+test('two API subscribers watching the same target have independent lifetimes', () => {
+  vi.spyOn(dispatcher, 'dispatchByChannelName').mockResolvedValue();
+  const options = { contextName: 'team/cluster', resourceName: 'widgets.example.com' };
+  const first = new ApiSubscriber();
+  const second = new ApiSubscriber();
+  dispatcher.addSubscriber(first);
+  dispatcher.addSubscriber(second);
+  const registration = first.subscribe(UPDATE_RESOURCE, options, () => {});
+  second.subscribe(UPDATE_RESOURCE, options, () => {});
+  const ids = vi.mocked(contextsManagerMock.subscribeToResource).mock.calls.map(([, , id]) => id);
+  expect(new Set(ids).size).toBe(2);
+  registration.dispose();
+  expect(contextsManagerMock.unsubscribeFromResource).toHaveBeenCalledExactlyOnceWith(
+    options.contextName,
+    options.resourceName,
+    ids[0],
+  );
+  dispatcher.removeSubscriber(second);
+  expect(contextsManagerMock.unsubscribeFromResource).toHaveBeenLastCalledWith(
+    options.contextName,
+    options.resourceName,
+    ids[1],
+  );
+});

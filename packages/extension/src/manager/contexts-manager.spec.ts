@@ -42,6 +42,8 @@ import {
 } from './context-permissions-checker.js';
 import { ApiResourceError, ContextsManager } from './contexts-manager.js';
 import { KubernetesApiValidator } from './kubernetes-api-validator.js';
+import { UpdateResourceDispatcher } from '/@/dispatcher/update-resource-dispatcher';
+import { CustomResourceFactory } from '/@/resources/custom-resource-factory.js';
 import { KubeConfigSingleContext } from '/@/types/kubeconfig-single-context.js';
 import type { ResourceFactory } from '/@/resources/resource-factory.js';
 import { ResourceFactoryBase } from '/@/resources/resource-factory.js';
@@ -350,6 +352,7 @@ vi.mock(import('node:https'));
 vi.mock(import('node:http'));
 vi.mock(import('./context-health-checker.js'));
 vi.mock(import('./context-permissions-checker.js'));
+vi.mock(import('/@/resources/custom-resource-factory.js'));
 
 let kcWith2contexts: KubeConfig;
 
@@ -359,6 +362,11 @@ const originalConsoleError = console.error;
 beforeEach(() => {
   vol.reset();
   vi.resetAllMocks();
+  // Vitest replaces the constructors, so the instance field initializers that expose these
+  // events never run. Define the mocks on the prototypes so the mocked instances inherit them.
+  ContextHealthChecker.prototype.onStateChange = vi.fn();
+  ContextHealthChecker.prototype.onReachable = vi.fn();
+  ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
   kcWith2contexts = {
     contexts: [
       {
@@ -412,9 +420,6 @@ describe('HealthChecker is built and start is called for each context the first 
   beforeEach(async () => {
     kc = new KubeConfig();
     kc.loadFromOptions(kcWith2contexts);
-    ContextHealthChecker.prototype.onStateChange = vi.fn();
-    ContextHealthChecker.prototype.onReachable = vi.fn();
-    ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
     manager = new TestContextsManager();
   });
 
@@ -471,9 +476,6 @@ describe('HealthChecker pass and PermissionsChecker resturns a value', async () 
   beforeEach(async () => {
     kc = new KubeConfig();
     kc.loadFromOptions(kcWith2contexts);
-    ContextHealthChecker.prototype.onReachable = vi.fn();
-    ContextHealthChecker.prototype.onStateChange = vi.fn();
-    ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
     manager = new TestContextsManager();
   });
 
@@ -989,8 +991,6 @@ describe('HealthChecker pass and PermissionsChecker resturns a value', async () 
 });
 
 test('nothing is done when called again and kubeconfig does not change', async () => {
-  ContextHealthChecker.prototype.onStateChange = vi.fn();
-  ContextHealthChecker.prototype.onReachable = vi.fn();
   const kc = new KubeConfig();
   kc.loadFromOptions(kcWith2contexts);
   const manager = new TestContextsManager();
@@ -1008,8 +1008,6 @@ test('nothing is done when called again and kubeconfig does not change', async (
 });
 
 test('HealthChecker is built and start is called for each context being changed', async () => {
-  ContextHealthChecker.prototype.onStateChange = vi.fn();
-  ContextHealthChecker.prototype.onReachable = vi.fn();
   const kc = new KubeConfig();
   kc.loadFromOptions(kcWith2contexts);
   const manager = new TestContextsManager();
@@ -1150,8 +1148,7 @@ test('getPermissions calls getPermissions for each permissions checker', async (
   const kcSingle1 = new KubeConfigSingleContext(kc, context1);
   const kcSingle2 = new KubeConfigSingleContext(kc, context2);
   let call = 0;
-  ContextHealthChecker.prototype.onStateChange = vi.fn();
-  ContextHealthChecker.prototype.onReachable = vi.fn().mockImplementation((f: (e: ContextHealthState) => unknown) => {
+  vi.mocked(ContextHealthChecker.prototype.onReachable).mockImplementation(f => {
     call++;
     f({
       kubeConfig: call === 1 ? kcSingle1 : kcSingle2,
@@ -1161,8 +1158,6 @@ test('getPermissions calls getPermissions for each permissions checker', async (
     });
     return Disposable.create(() => {});
   });
-  ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
-
   await manager.update(kc);
   manager.getPermissions();
 
@@ -1170,8 +1165,6 @@ test('getPermissions calls getPermissions for each permissions checker', async (
 });
 
 test('dispose calls dispose for each health checker', async () => {
-  ContextHealthChecker.prototype.onStateChange = vi.fn();
-  ContextHealthChecker.prototype.onReachable = vi.fn();
   const kc = new KubeConfig();
   kc.loadFromOptions(kcWith2contexts);
   const manager = new TestContextsManager();
@@ -1181,8 +1174,6 @@ test('dispose calls dispose for each health checker', async () => {
 });
 
 test('dispose calls dispose for each permissions checker', async () => {
-  ContextHealthChecker.prototype.onStateChange = vi.fn();
-  ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
   const kc = new KubeConfig();
   kc.loadFromOptions(kcWith2contexts);
   const manager = new TestContextsManager();
@@ -1190,7 +1181,7 @@ test('dispose calls dispose for each permissions checker', async () => {
   const kcSingle1 = new KubeConfigSingleContext(kc, context1);
   const kcSingle2 = new KubeConfigSingleContext(kc, context2);
   let call = 0;
-  ContextHealthChecker.prototype.onReachable = vi.fn().mockImplementation((f: (e: ContextHealthState) => unknown) => {
+  vi.mocked(ContextHealthChecker.prototype.onReachable).mockImplementation(f => {
     call++;
     f({
       kubeConfig: call === 1 ? kcSingle1 : kcSingle2,
@@ -1207,8 +1198,6 @@ test('dispose calls dispose for each permissions checker', async () => {
 });
 
 test('only current context is monitored', async () => {
-  ContextHealthChecker.prototype.onStateChange = vi.fn();
-  ContextHealthChecker.prototype.onReachable = vi.fn();
   const kc = new KubeConfig();
   kc.loadFromOptions(kcWith2contexts);
   const manager = new TestContextsManager();
@@ -2269,9 +2258,6 @@ describe('startMonitoring is called with limited resources', async () => {
   let kc: KubeConfig;
 
   beforeEach(async () => {
-    ContextHealthChecker.prototype.onStateChange = vi.fn();
-    ContextHealthChecker.prototype.onReachable = vi.fn();
-    ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
     kc = new KubeConfig();
     kc.loadFromOptions(kcWithContext1asDefault);
     manager = new TestContextsManager();
@@ -2818,9 +2804,6 @@ describe('lazy informer lifecycle', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    ContextHealthChecker.prototype.onStateChange = vi.fn();
-    ContextHealthChecker.prototype.onReachable = vi.fn();
-    ContextPermissionsChecker.prototype.onPermissionResult = vi.fn();
     kc = new KubeConfig();
     kc.loadFromOptions(kcWithContext1asDefault);
     kcSingle = new KubeConfigSingleContext(kc, context1);
@@ -2947,6 +2930,265 @@ describe('lazy informer lifecycle', () => {
     });
 
     expect(createdLazyInformerMock.start).not.toHaveBeenCalled();
+  });
+});
+
+describe('discovered resource subscriptions', () => {
+  const resourceName = 'widgets.example.com';
+  const contextName = 'context1';
+  let manager: TestContextsManager;
+  let config: KubeConfigSingleContext;
+  class DiscoveryTestManager extends TestContextsManager {
+    override getResourceFactories(): ResourceFactory[] {
+      return [];
+    }
+  }
+  let factory: CustomResourceFactory;
+  const createInformer = vi.fn();
+
+  async function connect(options?: ConnectOptions): Promise<void> {
+    await manager.startMonitoring(config, contextName, options);
+    const reachable = vi.mocked(ContextHealthChecker.prototype.onReachable).mock.lastCall?.[0];
+    assert(reachable);
+    await reachable({ contextName, kubeConfig: config, reachable: true, checking: false });
+  }
+
+  function permissionResult(): (permitted: boolean) => void {
+    const result = vi.mocked(ContextPermissionsChecker.prototype.onPermissionResult).mock.lastCall?.[0];
+    assert(result);
+    return permitted => result({ resources: [resourceName], kubeConfig: config, attrs: {}, permitted });
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    manager = new DiscoveryTestManager();
+    const kc = new KubeConfig();
+    kc.loadFromOptions(kcWithContext1asDefault);
+    config = new KubeConfigSingleContext(kc, context1);
+    createInformer.mockReturnValue(createdResource1InformerMock);
+    factory = {
+      createInformer,
+      permissionRequest: () => ({
+        attrs: { verb: 'watch', group: 'example.com', resource: 'widgets', namespace: 'ns1' },
+        resources: [resourceName],
+        additionalVerbs: ['list'],
+      }),
+    } as unknown as CustomResourceFactory;
+    vi.mocked(CustomResourceFactory.resolve).mockResolvedValue(factory);
+    await connect();
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    vi.useRealTimers();
+  });
+
+  test('shares the watch, delivers changes to the remaining consumer, and releases the cache after the grace period', async () => {
+    const items = [{ metadata: { name: 'widget' } }];
+    vi.mocked(createdResource1InformerMock.start).mockReturnValue({ list: () => items, get: vi.fn() });
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledOnce();
+    expect(ContextPermissionsChecker).toHaveBeenLastCalledWith(config, contextName, factory.permissionRequest('ns1'));
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+    manager.unsubscribeFromResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(createdResource1InformerMock.dispose).not.toHaveBeenCalled();
+    const listener = vi.fn();
+    manager.onResourceUpdated(listener);
+    const cacheUpdated = vi.mocked(createdResource1InformerMock.onCacheUpdated).mock.lastCall?.[0];
+    assert(cacheUpdated);
+    cacheUpdated({
+      kubeconfig: config,
+      resourceName,
+      countChanged: false,
+    });
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ contextName, resourceName });
+    expect(manager.getResources(resourceName, contextName)).toBe(items);
+    manager.unsubscribeFromResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(createdResource1InformerMock.dispose).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(createdResource1InformerMock.dispose).toHaveBeenCalledOnce();
+    expect(manager.getResources(resourceName, contextName)).toEqual([]);
+  });
+
+  test('checks discovery and permissions again on reconnect and honors denial', async () => {
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    permissionResult()(false);
+    expect(createInformer).not.toHaveBeenCalled();
+    await connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    const checkerRequests = vi
+      .mocked(ContextPermissionsChecker)
+      .mock.calls.filter(([, , req]) => req.resources.includes(resourceName));
+    expect(checkerRequests).toHaveLength(2);
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test('publishes a missing resource status for its context and clears it when monitoring restarts', async () => {
+    vi.mocked(CustomResourceFactory.resolve).mockResolvedValueOnce('resource-not-found');
+    const dispatcher = new UpdateResourceDispatcher(manager);
+    const options = { contextName, resourceName };
+    const otherContext = { contextName: 'context2', resourceName };
+    const snapshots = vi.fn();
+    manager.onResourceUpdated(() => snapshots(dispatcher.getData([options, otherContext])));
+
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snapshots).toHaveBeenCalledExactlyOnceWith({
+      resources: [
+        { ...options, items: [], status: 'resource-not-found' },
+        { ...otherContext, items: [] },
+      ],
+    });
+    expect(ContextPermissionsChecker).not.toHaveBeenCalled();
+
+    await connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snapshots).toHaveBeenLastCalledWith({
+      resources: [
+        { ...options, items: [] },
+        { ...otherContext, items: [] },
+      ],
+    });
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test.each([
+    { registration: 'same subscriber', subscriptionId: 'remaining' },
+    { registration: 'separate subscriber', subscriptionId: 'returning' },
+  ])('retries a confirmed miss from the $registration while another listener remains', async ({ subscriptionId }) => {
+    vi.mocked(CustomResourceFactory.resolve).mockResolvedValueOnce('resource-not-found');
+    manager.subscribeToResource(contextName, resourceName, 'first');
+    manager.subscribeToResource(contextName, resourceName, 'remaining');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBe('resource-not-found');
+
+    manager.unsubscribeFromResource(contextName, resourceName, 'first');
+    const onUpdate = vi.fn();
+    manager.onResourceUpdated(onUpdate);
+    manager.subscribeToResource(contextName, resourceName, subscriptionId);
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    manager.subscribeToResource(contextName, resourceName, 'another');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBeUndefined();
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ contextName, resourceName });
+    expect(ContextPermissionsChecker).toHaveBeenCalledOnce();
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test('a new subscriber retries after discovery fails', async () => {
+    vi.mocked(CustomResourceFactory.resolve).mockRejectedValueOnce(new Error('temporary discovery error'));
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBeUndefined();
+
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(CustomResourceFactory.resolve).toHaveBeenCalledTimes(2);
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test('a failed permission checker is disposed and a new subscriber retries authorization', async () => {
+    vi.mocked(ContextPermissionsChecker.prototype.start).mockRejectedValueOnce(new Error('temporary API error'));
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ContextPermissionsChecker.prototype.dispose).toHaveBeenCalledOnce();
+
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ContextPermissionsChecker.prototype.start).toHaveBeenCalledTimes(2);
+    permissionResult()(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test('a late discovery failure preserves the replacement watch', async () => {
+    let rejectDiscovery: ((error: Error) => void) | undefined;
+    const pending = new Promise<CustomResourceFactory>((_resolve, reject) => {
+      rejectDiscovery = reject;
+    });
+    vi.mocked(CustomResourceFactory.resolve).mockReturnValueOnce(pending);
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    manager.unsubscribeFromResource(contextName, resourceName, 'one');
+    manager.subscribeToResource(contextName, resourceName, 'two');
+    await vi.advanceTimersByTimeAsync(0);
+    const grantReplacement = permissionResult();
+
+    assert(rejectDiscovery);
+    rejectDiscovery(new Error('obsolete discovery failed'));
+    await vi.advanceTimersByTimeAsync(0);
+    grantReplacement(true);
+    expect(createInformer).toHaveBeenCalledExactlyOnceWith(config);
+  });
+
+  test.each([
+    { name: 'context replacement', replace: (): Promise<void> => connect() },
+    {
+      name: 'last disposal',
+      replace: async (): Promise<void> => {
+        manager.unsubscribeFromResource(contextName, resourceName, 'one');
+        manager.subscribeToResource(contextName, resourceName, 'two');
+      },
+    },
+  ])('ignores old discovery after $name even if the target is subscribed again', async ({ replace }) => {
+    let resolveDiscovery: ((value: CustomResourceFactory) => void) | undefined;
+    const pending = new Promise<CustomResourceFactory>(resolve => {
+      resolveDiscovery = resolve;
+    });
+    vi.mocked(CustomResourceFactory.resolve).mockReturnValueOnce(pending);
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await replace();
+    await vi.advanceTimersByTimeAsync(0);
+    const checkCount = vi.mocked(ContextPermissionsChecker).mock.calls.length;
+    assert(resolveDiscovery);
+    resolveDiscovery(factory);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ContextPermissionsChecker).toHaveBeenCalledTimes(checkCount);
+    expect(createInformer).not.toHaveBeenCalled();
+  });
+
+  test('discards a late missing result after the last subscriber leaves', async () => {
+    let resolveDiscovery: ((value: 'resource-not-found') => void) | undefined;
+    const pending = new Promise<'resource-not-found'>(resolve => {
+      resolveDiscovery = resolve;
+    });
+    vi.mocked(CustomResourceFactory.resolve).mockReturnValueOnce(pending);
+    const listener = vi.fn();
+    manager.onResourceUpdated(listener);
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    manager.unsubscribeFromResource(contextName, resourceName, 'one');
+
+    assert(resolveDiscovery);
+    resolveDiscovery('resource-not-found');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(manager.getResourceUpdateStatus(resourceName, contextName)).toBeUndefined();
+  });
+
+  test('last disposal invalidates a pending permission decision', async () => {
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    await vi.advanceTimersByTimeAsync(0);
+    const grant = permissionResult();
+    manager.unsubscribeFromResource(contextName, resourceName, 'one');
+    grant(true);
+    expect(createInformer).not.toHaveBeenCalled();
+  });
+
+  test('respects the resources selected on connect', async () => {
+    await connect({ resources: ['pods'] });
+    manager.subscribeToResource(contextName, resourceName, 'one');
+    expect(CustomResourceFactory.resolve).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 /**********************************************************************
- * Copyright (C) 2024 Red Hat, Inc.
+ * Copyright (C) 2024 - 2026 Red Hat, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -31,6 +31,8 @@ import type { KubeConfigSingleContext } from '/@/types/kubeconfig-single-context
 export interface ContextPermissionsRequest {
   // the request to send
   attrs: V1ResourceAttributes;
+  // Additional verbs required on the same resource before reporting permission.
+  additionalVerbs?: string[];
   // the resources covered by the request
   resources: string[];
   // list of more fine-grained requests to send in case of denied request
@@ -84,7 +86,13 @@ export class ContextPermissionsChecker implements Disposable {
   }
 
   public async start(): Promise<void> {
-    const result = await this.makeRequest(this.#request.attrs);
+    let attrs = this.#request.attrs;
+    let result = await this.makeRequest(attrs);
+    for (const verb of this.#request.additionalVerbs ?? []) {
+      if (!result.allowed || result.denied) break;
+      attrs = { ...attrs, verb };
+      result = await this.makeRequest(attrs);
+    }
     if ((!result.allowed || result.denied) && this.#request.onDenyRequests?.length) {
       // if not permitted and sub-requests are defined, let start them and don't send any result
       for (const subreq of this.#request.onDenyRequests) {
@@ -100,7 +108,7 @@ export class ContextPermissionsChecker implements Disposable {
       this.saveAndFireResult({
         kubeConfig: this.#kubeconfig,
         resources: this.#request.resources,
-        attrs: this.#request.attrs,
+        attrs,
         permitted: result.allowed && !result.denied,
         reason: result.reason,
       });
